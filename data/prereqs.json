@@ -1,0 +1,279 @@
+{
+  "ARAB 110": {
+    "prerequisites": [
+      "ENGL 101"
+    ]
+  },
+  "CENG 315": {
+    "prerequisites": [
+      [
+        "CSCI 112",
+        "EEEN 331"
+      ]
+    ]
+  },
+  "CENG 316": {
+    "prerequisites": [
+      "CSCI 112"
+    ],
+    "corequisites": [
+      "CENG 315"
+    ]
+  },
+  "CENG 335": {
+    "prerequisites": [
+      "EEEN 331"
+    ],
+    "corequisites": [
+      "CENG 336"
+    ]
+  },
+  "CENG 336": {
+    "prerequisites": [
+      "EEEN 331"
+    ],
+    "corequisites": [
+      "CENG 335"
+    ]
+  },
+  "CENG 411": {
+    "prerequisites": [
+      "CSCI 215"
+    ]
+  },
+  "CENG 431": {
+    "prerequisites": [
+      "CSCI 232",
+      "CENG 315"
+    ],
+    "corequisites": [
+      "CENG 432"
+    ]
+  },
+  "CENG 432": {
+    "corequisites": [
+      "CENG 431"
+    ]
+  },
+  "CENG 461": {
+    "prerequisites": [
+      [
+        "MATH 225",
+        "CSCI 462"
+      ],
+      [
+        "MATH 225",
+        "EEEN 462"
+      ]
+    ]
+  },
+  "CENG 492": {
+    "prerequisites": [
+      "Completion of 90 Credit Hours"
+    ],
+    "corequisites": [
+      "ENGR 450"
+    ]
+  },
+  "CENG 493": {
+    "prerequisites": [
+      "CENG 492"
+    ]
+  },
+  "CSAI 350": {
+    "prerequisites": [
+      "CSCI 215"
+    ]
+  },
+  "CSAI 484": {
+    "prerequisites": [
+      "CSCI 232",
+      [
+        "CENG 315",
+        "CSCI 462"
+      ]
+    ]
+  },
+  "CSAI 487": {
+    "prerequisites": [
+      "MATH 213",
+      "MATH 203",
+      "CSCI 112",
+      "CSCI 114"
+    ]
+  },
+  "CSCI 112": {
+    "corequisites": [
+      "CSCI 113"
+    ]
+  },
+  "CSCI 113": {
+    "corequisites": [
+      "CSCI 112"
+    ]
+  },
+  "CSCI 211": {
+    "prerequisites": [
+      "CSCI 112",
+      "CSCI 114"
+    ]
+  },
+  "CSCI 215": {
+    "prerequisites": [
+      [
+        "CSCI 211",
+        "MATH 225"
+      ]
+    ]
+  },
+  "CSCI 312": {
+    "prerequisites": [
+      "CSCI 215"
+    ]
+  },
+  "CSCI 326": {
+    "prerequisites": [
+      "CSCI 211"
+    ]
+  },
+  "CSCI 462": {
+    "prerequisites": [
+      "CSCI 112"
+    ]
+  },
+  "CSCI 463": {
+    "corequisites": [
+      "CSCI 462"
+    ]
+  },
+  "EEEN 220": {
+    "prerequisites": [
+      "MATH 113"
+    ],
+    "corequisites": [
+      "EEEN 221"
+    ]
+  },
+  "EEEN 221": {
+    "corequisites": [
+      "EEEN 220"
+    ]
+  },
+  "EEEN 280": {
+    "prerequisites": [
+      "PHYS 220"
+    ]
+  },
+  "EEEN 281": {
+    "corequisites": [
+      "EEEN 280",
+      "MENG 231"
+    ]
+  },
+  "EEEN 331": {
+    "prerequisites": [
+      "PHYS 220"
+    ],
+    "corequisites": [
+      "EEEN 332"
+    ]
+  },
+  "EEEN 332": {
+    "corequisites": [
+      "EEEN 331"
+    ]
+  },
+  "EEEN 333": {
+    "prerequisites": [
+      "EEEN 280"
+    ]
+  },
+  "EEEN 334": {
+    "prerequisites": [
+      "EEEN 281"
+    ],
+    "corequisites": [
+      "EEEN 333"
+    ]
+  },
+  "ENGL 101": {
+    "prerequisites": [
+      "Requisite score on the EmSAT, IETLS, TOEFL, OOPT, or completion of required English foundation course(s)"
+    ]
+  },
+  "ENGL 200": {
+    "prerequisites": [
+      "Completion of 45 Credit Hours",
+      [
+        "ENGL 101"
+      ]
+    ]
+  },
+  "ENGR 107": {
+    "prerequisites": [
+      "MATH 113"
+    ]
+  },
+  "ENGR 200": {
+    "prerequisites": [
+      "Math 114"
+    ]
+  },
+  "ENGR 450": {
+    "prerequisites": [
+      "Completion of 90 Credit Hours"
+    ]
+  },
+  "MATH 114": {
+    "prerequisites": [
+      "MATH 113"
+    ]
+  },
+  "MATH 203": {
+    "prerequisites": [
+      "MATH 113"
+    ]
+  },
+  "MATH 213": {
+    "prerequisites": [
+      "MATH 114"
+    ]
+  },
+  "MATH 214": {
+    "prerequisites": [
+      "MATH 114"
+    ]
+  },
+  "MATH 225": {
+    "prerequisites": [
+      [
+        "MATH 113",
+        "CSCI 112"
+      ],
+      [
+        "MATH 113",
+        "CSCI 114"
+      ]
+    ]
+  },
+  "PHYS 110": {
+    "corequisites": [
+      "PHYS 111"
+    ]
+  },
+  "PHYS 111": {
+    "corequisites": [
+      "PHYS 110"
+    ]
+  },
+  "PHYS 220": {
+    "prerequisites": [
+      "PHYS 110"
+    ]
+  },
+  "PHYS 221": {
+    "corequisites": [
+      "PHYS 220"
+    ]
+  }
+}

@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Course Flow Chart - Academic Plan</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.26.0/cytoscape.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: #fff;
+            overflow: auto;
+            margin: 0;
+            padding: 0;
+        }
+
+        #header {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 20px;
+            text-align: center;
+            border-bottom: 3px solid rgba(255, 255, 255, 0.2);
+        }
+
+        #header h1 {
+            font-size: 2em;
+            margin-bottom: 5px;
+        }
+
+        #header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        #controls {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            background: rgba(13, 71, 161, 0.95);
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            border: 2px solid rgba(100, 181, 246, 0.6);
+            display: none;
+        }
+
+        #controls h3 {
+            margin-bottom: 10px;
+            font-size: 1.2em;
+        }
+
+        #zoom-slider {
+            width: 200px;
+            cursor: pointer;
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            background: rgba(66, 165, 245, 0.3);
+            outline: none;
+            border-radius: 3px;
+        }
+
+        #zoom-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            background: #42a5f5;
+            cursor: pointer;
+            border-radius: 50%;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+        }
+
+        #zoom-slider::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            background: #42a5f5;
+            cursor: pointer;
+            border-radius: 50%;
+            border: none;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+        }
+
+        #zoom-value {
+            display: inline-block;
+            margin-left: 10px;
+            font-weight: bold;
+            color: #90caf9;
+        }
+
+        #course-tooltip {
+            position: absolute;
+            background: rgba(13, 71, 161, 0.98);
+            color: #fff;
+            padding: 15px;
+            border-radius: 8px;
+            border: 2px solid rgba(100, 181, 246, 0.8);
+            z-index: 10000;
+            pointer-events: none;
+            display: none;
+            width: 250px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+            transform-origin: top left;
+        }
+
+        #course-tooltip h3 {
+            margin: 0 0 10px 0;
+            color: #90caf9;
+            font-size: 1.1em;
+        }
+
+        #course-tooltip p {
+            margin: 5px 0;
+            font-size: 0.95em;
+        }
+
+        #course-tooltip .status-badge {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 0.85em;
+            margin-top: 5px;
+        }
+
+        .toggle-buttons {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1001;
+            display: flex;
+            gap: 10px;
+        }
+
+        .toggle-btn {
+            background: rgba(0, 123, 255, 0.9);
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        .toggle-btn:hover {
+            background: rgba(0, 123, 255, 1);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+        }
+
+        .toggle-btn.active {
+            background: rgba(40, 167, 69, 0.9);
+        }
+
+        .toggle-btn.active:hover {
+            background: rgba(40, 167, 69, 1);
+        }
+
+        #cy {
+            width: 100%;
+            height: 2500px;
+            background: #1a1a2e;
+            min-width: 3000px;
+            position: relative;
+            overflow: visible;
+            transform-origin: top left;
+        }
+
+        .year-header {
+            position: absolute;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px 20px;
+            border-radius: 5px;
+            font-size: 1.3em;
+            font-weight: bold;
+            z-index: 100;
+            border-left: 5px solid;
+        }
+
+        #legend {
+            position: fixed;
+            top: 100px;
+            right: 15px;
+            background: rgba(13, 71, 161, 0.95);
+            padding: 12px;
+            border-radius: 8px;
+            z-index: 1000;
+            max-width: 160px;
+            border: 2px solid rgba(100, 181, 246, 0.6);
+            font-size: 0.85em;
+            display: none;
+        }
+
+        #legend h4 {
+            margin-bottom: 8px;
+            font-size: 0.95em;
+            color: #90caf9;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+            font-size: 0.9em;
+        }
+
+        .legend-color {
+            width: 24px;
+            height: 16px;
+            border-radius: 3px;
+            margin-right: 8px;
+            flex-shrink: 0;
+        }
+
+        .status-legend {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .button-group {
+            margin-top: 12px;
+        }
+
+        button {
+            background: rgba(66, 165, 245, 0.3);
+            border: 1px solid rgba(144, 202, 249, 0.6);
+            color: #fff;
+            padding: 6px 12px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 3px;
+            transition: all 0.3s;
+            font-size: 0.85em;
+        }
+
+        button:hover {
+            background: rgba(66, 165, 245, 0.5);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(66, 165, 245, 0.3);
+        }
+    </style>
+</head>
+<body>
+    <div class="toggle-buttons">
+        <button class="toggle-btn" id="toggle-legend">Legend</button>
+        <button class="toggle-btn" id="toggle-zoom">Zoom</button>
+    </div>
+
+    <div id="header">
+        <h1>{{PROGRAM_NAME}}</h1>
+        <p>{{SUBTITLE}}</p>
+    </div>
+
+    <div id="legend">
+        <h4>Course Status</h4>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #2c3e50; border: 4px solid #10b981;"></div>
+            <span>Completed</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #2c3e50; border: 4px solid #ffd700;"></div>
+            <span>In Progress</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #2c3e50; border: 4px solid #ef4444;"></div>
+            <span>Failed</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #2c3e50; border: 2px solid #495057;"></div>
+            <span>Pending</span>
+        </div>
+
+        <div class="button-group">
+            <button onclick="resetView()">Reset View</button>
+        </div>
+    </div>
+
+    <div id="controls">
+        <h3>Zoom: <span id="zoom-value">1.0x</span></h3>
+        <input type="range" id="zoom-slider" min="0.3" max="2" step="0.1" value="1.0">
+    </div>
+
+    <div id="course-tooltip"></div>
+
+    <div id="cy"></div>
+
+    <script>
+        // Data will be injected here
+        const elements = {{ELEMENTS_JSON}};
+
+        const cy = cytoscape({
+            container: document.getElementById('cy'),
+            elements: elements,
+            style: [
+                {
+                    selector: 'node',
+                    style: {
+                        'background-color': 'data(color)',
+                        'label': 'data(label)',
+                        'text-valign': 'center',
+                        'text-halign': 'center',
+                        'color': '#fff',
+                        'font-size': '25px',
+                        'font-weight': 'bold',
+                        'width': '250px',
+                        'height': '70px',
+                        'shape': 'roundrectangle',
+                        'border-width': 'data(borderWidth)',
+                        'border-color': 'data(borderColor)',
+                        'text-wrap': 'wrap',
+                        'text-max-width': '220px',
+                        'padding': '5px',
+                        'text-outline-width': 1,
+                        'text-outline-color': '#000',
+                    }
+                },
+                {
+                    selector: '.section-label',
+                    style: {
+                        'background-color': 'transparent',
+                        'label': 'data(label)',
+                        'text-valign': 'center',
+                        'text-halign': 'center',
+                        'color': '#ffffff',
+                        'font-size': '21px',
+                        'font-weight': 'bold',
+                        'width': '150px',
+                        'height': '40px',
+                        'shape': 'rectangle',
+                        'border-width': 0,
+                        'text-outline-width': 0,
+                    }
+                },
+                {
+                    selector: 'edge',
+                    style: {
+                        'width': 2,
+                        'line-color': '#888',
+                        'target-arrow-color': '#888',
+                        'target-arrow-shape': 'triangle',
+                        'curve-style': 'bezier',
+                        'opacity': 0,
+                        'visibility': 'hidden',
+                    }
+                },
+                {
+                    selector: 'edge.visible',
+                    style: {
+                        'opacity': 0.6,
+                        'visibility': 'visible',
+                    }
+                },
+                {
+                    selector: '.prereq',
+                    style: {
+                        'line-color': '#ffffff',
+                        'target-arrow-color': '#ffffff',
+                        'opacity': 0.7,
+                    }
+                },
+                {
+                    selector: '.coreq',
+                    style: {
+                        'line-color': '#00bfff',
+                        'target-arrow-color': '#00bfff',
+                        'line-style': 'dashed',
+                        'opacity': 0.7,
+                    }
+                },
+                {
+                    selector: 'node.dimmed',
+                    style: {
+                        'opacity': 0.25,
+                    }
+                },
+                {
+                    selector: 'node.spotlight',
+                    style: {
+                        'opacity': 1,
+                    }
+                },
+                {
+                    selector: 'edge.dimmed',
+                    style: {
+                        'opacity': 0.1,
+                    }
+                },
+                {
+                    selector: 'node:selected',
+                    style: {
+                        'border-width': 6,
+                        'border-color': '#fff',
+                        'overlay-opacity': 0.2,
+                        'overlay-color': '#fff',
+                    }
+                },
+                {
+                    selector: 'node:hover',
+                    style: {
+                        'overlay-opacity': 0.1,
+                        'overlay-color': '#00d4ff',
+                    }
+                }
+            ],
+            layout: {
+                name: 'preset',
+                padding: 50
+            },
+            wheelSensitivity: 0.2,
+            minZoom: 0.3,
+            maxZoom: 2,
+            autoungrabify: true,
+            autounselectify: false,
+            boxSelectionEnabled: false,
+            userZoomingEnabled: true,
+            userPanningEnabled: false,
+            panningEnabled: false
+        });
+
+        // Zoom slider control
+        const slider = document.getElementById('zoom-slider');
+        const zoomValue = document.getElementById('zoom-value');
+        const tooltip = document.getElementById('course-tooltip');
+
+        slider.addEventListener('input', function() {
+            const zoom = parseFloat(this.value);
+            cy.zoom(zoom);
+            zoomValue.textContent = zoom.toFixed(1) + 'x';
+        });
+
+        // Update slider when zooming with mouse
+        cy.on('zoom', function() {
+            const currentZoom = cy.zoom();
+            slider.value = currentZoom;
+            zoomValue.textContent = currentZoom.toFixed(1) + 'x';
+            
+            // Update tooltip position when zooming
+            if (tooltip.style.display === 'block' && activeTooltipNodes.length > 0) {
+                positionTooltip();
+            }
+        });
+
+        // Update tooltip position when panning
+        cy.on('pan', function() {
+            if (tooltip.style.display === 'block' && activeTooltipNodes.length > 0) {
+                positionTooltip();
+            }
+        });
+
+        // Toggle buttons functionality
+        const toggleLegendBtn = document.getElementById('toggle-legend');
+        const toggleZoomBtn = document.getElementById('toggle-zoom');
+        const legendContainer = document.getElementById('legend');
+        const zoomControls = document.getElementById('controls');
+
+        toggleLegendBtn.addEventListener('click', function() {
+            if (legendContainer.style.display === 'none' || legendContainer.style.display === '') {
+                legendContainer.style.display = 'block';
+                toggleLegendBtn.classList.add('active');
+            } else {
+                legendContainer.style.display = 'none';
+                toggleLegendBtn.classList.remove('active');
+            }
+        });
+
+        toggleZoomBtn.addEventListener('click', function() {
+            if (zoomControls.style.display === 'none' || zoomControls.style.display === '') {
+                zoomControls.style.display = 'block';
+                toggleZoomBtn.classList.add('active');
+            } else {
+                zoomControls.style.display = 'none';
+                toggleZoomBtn.classList.remove('active');
+            }
+        });
+
+        // Track selected nodes and whether tooltip is locked
+        let selectedNodes = new Set();
+        let tooltipLocked = false;
+        let hoveredNode = null;
+        let activeTooltipNodes = [];  // Store nodes currently showing tooltip
+
+        // Function to apply spotlight effect
+        function applySpotlight(nodes) {
+            if (nodes.length === 0) return;
+            
+            // Collect all connected nodes
+            const spotlightNodeIds = new Set();
+            
+            nodes.forEach(node => {
+                spotlightNodeIds.add(node.id());
+                
+                // Get all connected edges and their nodes
+                const connectedEdges = node.connectedEdges();
+                connectedEdges.forEach(edge => {
+                    spotlightNodeIds.add(edge.source().id());
+                    spotlightNodeIds.add(edge.target().id());
+                });
+            });
+            
+            // Apply dimmed to all nodes except spotlight ones
+            cy.nodes().forEach(node => {
+                if (spotlightNodeIds.has(node.id())) {
+                    node.addClass('spotlight');
+                    node.removeClass('dimmed');
+                } else {
+                    node.addClass('dimmed');
+                    node.removeClass('spotlight');
+                }
+            });
+            
+            // Dim all edges except those connected to spotlight nodes
+            cy.edges().forEach(edge => {
+                const sourceId = edge.source().id();
+                const targetId = edge.target().id();
+                if (spotlightNodeIds.has(sourceId) && spotlightNodeIds.has(targetId)) {
+                    edge.removeClass('dimmed');
+                } else {
+                    edge.addClass('dimmed');
+                }
+            });
+        }
+        
+        // Function to clear spotlight effect
+        function clearSpotlight() {
+            cy.nodes().removeClass('dimmed spotlight');
+            cy.edges().removeClass('dimmed');
+        }
+
+        // Function to show tooltip near the node(s)
+        function showTooltip(nodes) {
+            if (nodes.length === 0) return;
+            
+            activeTooltipNodes = nodes;  // Store for repositioning on pan/zoom
+            
+            // Build tooltip content for all selected nodes
+            let tooltipContent = '';
+            nodes.forEach((node, index) => {
+                const data = node.data();
+                const statusText = data.status.replace('_', ' ').toUpperCase();
+                
+                if (index > 0) tooltipContent += '<hr style="margin: 10px 0; border-color: rgba(255,255,255,0.3);">';
+                
+                tooltipContent += `
+                    <h3>${data.id}</h3>
+                    <p><strong>${data.fullTitle || 'Course Title'}</strong></p>
+                    <p>Credits: ${data.credits || 3}</p>
+                    <p>Year: ${data.year || 'N/A'} | Semester: ${data.sem || 'N/A'}</p>
+                    <div class="status-badge" style="background: ${data.borderColor}; color: white;">
+                        ${statusText}
+                    </div>
+                `;
+            });
+            
+            tooltip.innerHTML = tooltipContent;
+            positionTooltip();
+            tooltip.style.display = 'block';
+        }
+
+        // Function to position tooltip relative to active nodes
+        function positionTooltip() {
+            if (activeTooltipNodes.length === 0) return;
+            
+            const firstNode = activeTooltipNodes[0];
+            const renderedPos = firstNode.renderedPosition();
+            
+            // Get container dimensions
+            const containerWidth = cy.container().offsetWidth;
+            const tooltipWidth = 250; // Fixed width of tooltip
+            
+            // Calculate position (default to right of course)
+            let tooltipX = renderedPos.x + 70;
+            let tooltipY = renderedPos.y - 30;
+            
+            // Check if tooltip would overflow right edge - if so, position to left
+            if (tooltipX + tooltipWidth > containerWidth) {
+                tooltipX = renderedPos.x - tooltipWidth - 20; // Position to left with some padding
+            }
+            
+            // Apply minimum Y constraint (don't go above header - ~140px)
+            const minY = 140;
+            if (tooltipY < minY) {
+                tooltipY = minY;
+            }
+            
+            // Position relative to cy container (using absolute positioning)
+            tooltip.style.left = tooltipX + 'px';
+            tooltip.style.top = tooltipY + 'px';
+        }
+
+        // Function to show arrows for selected nodes
+        function showArrowsForNodes(nodes) {
+            // Hide all edges first
+            cy.edges().removeClass('visible');
+            
+            // Show edges connected to any of the selected nodes
+            nodes.forEach(node => {
+                const nodeId = node.id();
+                cy.edges().forEach(edge => {
+                    const source = edge.source().id();
+                    const target = edge.target().id();
+                    if (source === nodeId || target === nodeId) {
+                        edge.addClass('visible');
+                    }
+                });
+            });
+        }
+
+        // Function to hide tooltip and arrows
+        function hideTooltipAndArrows() {
+            if (!tooltipLocked) {
+                tooltip.style.display = 'none';
+                activeTooltipNodes = [];  // Clear stored nodes
+            }
+            if (selectedNodes.size === 0) {
+                cy.edges().removeClass('visible');
+            }
+        }
+
+        // Show tooltip and arrows on hover
+        cy.on('mouseover', 'node', function(evt) {
+            hoveredNode = evt.target;
+            if (!tooltipLocked) {
+                showTooltip([evt.target]);
+                showArrowsForNodes([evt.target]);
+                applySpotlight([evt.target]);
+            }
+        });
+
+        // Hide tooltip and arrows on mouseout (only if not locked)
+        cy.on('mouseout', 'node', function() {
+            hoveredNode = null;
+            if (!tooltipLocked) {
+                setTimeout(() => {
+                    if (!hoveredNode && !tooltipLocked) {
+                        hideTooltipAndArrows();
+                        clearSpotlight();
+                    }
+                }, 50);
+            }
+        });
+
+        // Handle node click with CTRL multi-select support
+        cy.on('tap', 'node', function(evt) {
+            const node = evt.target;
+            const nodeId = node.id();
+            const ctrlPressed = evt.originalEvent.ctrlKey || evt.originalEvent.metaKey;
+            
+            if (ctrlPressed) {
+                // Multi-select mode
+                if (selectedNodes.has(nodeId)) {
+                    selectedNodes.delete(nodeId);
+                } else {
+                    selectedNodes.add(nodeId);
+                }
+            } else {
+                // Single select mode
+                selectedNodes.clear();
+                selectedNodes.add(nodeId);
+            }
+            
+            tooltipLocked = selectedNodes.size > 0;
+            
+            if (selectedNodes.size > 0) {
+                const nodes = Array.from(selectedNodes).map(id => cy.getElementById(id));
+                showTooltip(nodes);
+                showArrowsForNodes(nodes);
+                applySpotlight(nodes);
+            } else {
+                hideTooltipAndArrows();
+                clearSpotlight();
+            }
+        });
+
+        // Click on background to deselect all
+        cy.on('tap', function(evt) {
+            if (evt.target === cy) {
+                selectedNodes.clear();
+                tooltipLocked = false;
+                hideTooltipAndArrows();
+                clearSpotlight();
+            }
+        });
+
+        // Fit view function
+        function fitView() {
+            cy.fit();
+            const currentZoom = cy.zoom();
+            slider.value = currentZoom;
+            zoomValue.textContent = currentZoom.toFixed(1) + 'x';
+        }
+
+        // Reset view function
+        function resetView() {
+            cy.zoom(1);
+            cy.pan({ x: 0, y: 0 });
+            slider.value = 1;
+            zoomValue.textContent = '1.0x';
+        }
+
+        // Initial view - fit all nodes to screen
+        setTimeout(() => {
+            cy.fit();
+            const currentZoom = cy.zoom();
+            slider.value = currentZoom;
+            zoomValue.textContent = currentZoom.toFixed(1) + 'x';
+        }, 100);
+    </script>
+</body>
+</html>

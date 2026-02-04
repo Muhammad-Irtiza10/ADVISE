@@ -1,0 +1,495 @@
+{
+  "meta": {
+    "student_id": "2022005506",
+    "admitted": "Fall 2022",
+    "name": "Rashid Ibrahim",
+    "level_standing": "Senior Standing",
+    "school": "School of Engineering and Computing",
+    "program": "Bachelor of Science in Computer Science",
+    "nationality": "Pakistani"
+  },
+  "rows": [
+    {
+      "course_code": "ARAB 101",
+      "course_title": "Arabic Language and Culture for Non-Native Learners I",
+      "credits": 3.0,
+      "quality_points": 12.0,
+      "grade": "A",
+      "status": "completed",
+      "term": "Fall 2023",
+      "r_flag": false
+    },
+    {
+      "course_code": "CENG 335",
+      "course_title": "Computer Architecture",
+      "credits": 3.0,
+      "quality_points": 9.9,
+      "grade": "B+",
+      "status": "completed",
+      "term": "Fall 2024",
+      "r_flag": false
+    },
+    {
+      "course_code": "CENG 336",
+      "course_title": "Computer Architecture Lab",
+      "credits": 1.0,
+      "quality_points": 4.0,
+      "grade": "A",
+      "status": "completed",
+      "term": "Fall 2024",
+      "r_flag": false
+    },
+    {
+      "course_code": "CENG 411",
+      "course_title": "Software Engineering",
+      "credits": null,
+      "quality_points": null,
+      "grade": null,
+      "status": "in_progress",
+      "term": "Fall 2025",
+      "r_flag": false
+    },
+    {
+      "course_code": "CENG 461",
+      "course_title": "Network Security",
+      "credits": null,
+      "quality_points": null,
+      "grade": null,
+      "status": "in_progress",
+      "term": "Spring 2026",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSAI 350",
+      "course_title": "Introduction to Artificial Intelligence",
+      "credits": null,
+      "quality_points": null,
+      "grade": null,
+      "status": "in_progress",
+      "term": "Fall 2025",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 104",
+      "course_title": "Introduction to Computing",
+      "credits": 3.0,
+      "quality_points": 9.0,
+      "grade": "B",
+      "status": "completed",
+      "term": "Fall 2022",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 112",
+      "course_title": "Introduction to Computer Programming",
+      "credits": 3.0,
+      "quality_points": 12.0,
+      "grade": "A",
+      "status": "completed",
+      "term": "Spring 2023",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 113",
+      "course_title": "Introduction to Computer Programming Lab",
+      "credits": 1.0,
+      "quality_points": 4.0,
+      "grade": "A",
+      "status": "completed",
+      "term": "Spring 2023",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 211",
+      "course_title": "Object - Oriented Programming",
+      "credits": 3.0,
+      "quality_points": 11.1,
+      "grade": "A-",
+      "status": "completed",
+      "term": "Fall 2023",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 215",
+      "course_title": "Data Structures and Algorithms",
+      "credits": 3.0,
+      "quality_points": 9.9,
+      "grade": "B+",
+      "status": "completed",
+      "term": "Spring 2024",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 232",
+      "course_title": "Computer Organization",
+      "credits": 3.0,
+      "quality_points": 8.1,
+      "grade": "B-",
+      "status": "completed",
+      "term": "Fall 2023",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 312",
+      "course_title": "Operating System Fundamentals",
+      "credits": 3.0,
+      "quality_points": 9.9,
+      "grade": "B+",
+      "status": "completed",
+      "term": "Spring 2025",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 315",
+      "course_title": "Design and Analysis of Algorithms",
+      "credits": 3.0,
+      "quality_points": 11.1,
+      "grade": "A-",
+      "status": "completed",
+      "term": "Spring 2025",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 326",
+      "course_title": "Database Systems",
+      "credits": 3.0,
+      "quality_points": 11.1,
+      "grade": "A-",
+      "status": "completed",
+      "term": "Fall 2024",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 372",
+      "course_title": "Compiler Design",
+      "credits": 3.0,
+      "quality_points": 11.1,
+      "grade": "A-",
+      "status": "completed",
+      "term": "Spring 2025",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 388",
+      "course_title": "Programming Languages",
+      "credits": 3.0,
+      "quality_points": 9.9,
+      "grade": "B+",
+      "status": "completed",
+      "term": "Fall 2024",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 390",
+      "course_title": "Internship I",
+      "credits": 3.0,
+      "quality_points": 0.0,
+      "grade": "S",
+      "status": "completed",
+      "term": "Summer 2024",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 391",
+      "course_title": "Internship II",
+      "credits": 3.0,
+      "quality_points": 0.0,
+      "grade": "S",
+      "status": "completed",
+      "term": "Summer 2025",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 415",
+      "course_title": "Introduction to Parallel Programming",
+      "credits": 3.0,
+      "quality_points": 9.9,
+      "grade": "B+",
+      "status": "completed",
+      "term": "Spring 2025",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 450",
+      "course_title": "Information Security and Privacy",
+      "credits": null,
+      "quality_points": null,
+      "grade": null,
+      "status": "in_progress",
+      "term": "Fall 2025",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 462",
+      "course_title": "Data Communications and Computer Networks",
+      "credits": 3.0,
+      "quality_points": 8.1,
+      "grade": "B-",
+      "status": "completed",
+      "term": "Spring 2025",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 463",
+      "course_title": "Data Communications and Computer Networks Lab",
+      "credits": 1.0,
+      "quality_points": 3.3,
+      "grade": "B+",
+      "status": "completed",
+      "term": "Spring 2025",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 492",
+      "course_title": "Senior Design Project I",
+      "credits": null,
+      "quality_points": null,
+      "grade": null,
+      "status": "in_progress",
+      "term": "Fall 2025",
+      "r_flag": false
+    },
+    {
+      "course_code": "CSCI 493",
+      "course_title": "Senior Design Project II",
+      "credits": null,
+      "quality_points": null,
+      "grade": null,
+      "status": "in_progress",
+      "term": "Spring 2026",
+      "r_flag": false
+    },
+    {
+      "course_code": "ECON 103",
+      "course_title": "Principles of Microeconomics",
+      "credits": null,
+      "quality_points": null,
+      "grade": null,
+      "status": "in_progress",
+      "term": "Spring 2026",
+      "r_flag": false
+    },
+    {
+      "course_code": "EEEN 331",
+      "course_title": "Digital System Design",
+      "credits": 3.0,
+      "quality_points": 9.0,
+      "grade": "B",
+      "status": "completed",
+      "term": "Spring 2024",
+      "r_flag": false
+    },
+    {
+      "course_code": "EEEN 332",
+      "course_title": "Digital Systems Design Lab",
+      "credits": 1.0,
+      "quality_points": 3.7,
+      "grade": "A-",
+      "status": "completed",
+      "term": "Spring 2024",
+      "r_flag": false
+    },
+    {
+      "course_code": "ENGL 101",
+      "course_title": "Composition",
+      "credits": 3.0,
+      "quality_points": 11.1,
+      "grade": "A-",
+      "status": "completed",
+      "term": "Spring 2023",
+      "r_flag": false
+    },
+    {
+      "course_code": "ENGL 200",
+      "course_title": "Advanced Composition",
+      "credits": null,
+      "quality_points": null,
+      "grade": null,
+      "status": "in_progress",
+      "term": "Spring 2026",
+      "r_flag": false
+    },
+    {
+      "course_code": "ENGR 200",
+      "course_title": "Engineering Statistics",
+      "credits": 3.0,
+      "quality_points": 6.9,
+      "grade": "C+",
+      "status": "completed",
+      "term": "Fall 2024",
+      "r_flag": false
+    },
+    {
+      "course_code": "ENGR 200",
+      "course_title": "Engineering Statistics",
+      "credits": null,
+      "quality_points": null,
+      "grade": null,
+      "status": "in_progress",
+      "term": "Spring 2026",
+      "r_flag": false
+    },
+    {
+      "course_code": "ENVS 102",
+      "course_title": "Sustainability and Human-Environment Relations",
+      "credits": null,
+      "quality_points": null,
+      "grade": null,
+      "status": "in_progress",
+      "term": "Fall 2025",
+      "r_flag": false
+    },
+    {
+      "course_code": "MATH 113",
+      "course_title": "Calculus I",
+      "credits": 3.0,
+      "quality_points": 9.9,
+      "grade": "B+",
+      "status": "completed",
+      "term": "Fall 2022",
+      "r_flag": false
+    },
+    {
+      "course_code": "MATH 114",
+      "course_title": "Calculus II",
+      "credits": 3.0,
+      "quality_points": 8.1,
+      "grade": "B-",
+      "status": "completed",
+      "term": "Spring 2023",
+      "r_flag": false
+    },
+    {
+      "course_code": "MATH 203",
+      "course_title": "Linear Algebra",
+      "credits": 3.0,
+      "quality_points": 9.0,
+      "grade": "B",
+      "status": "completed",
+      "term": "Spring 2024",
+      "r_flag": false
+    },
+    {
+      "course_code": "MATH 213",
+      "course_title": "Calculus III",
+      "credits": 3.0,
+      "quality_points": 8.1,
+      "grade": "B-",
+      "status": "completed",
+      "term": "Fall 2023",
+      "r_flag": false
+    },
+    {
+      "course_code": "MATH 225",
+      "course_title": "Discrete Mathematics",
+      "credits": 3.0,
+      "quality_points": 12.0,
+      "grade": "A",
+      "status": "completed",
+      "term": "Fall 2023",
+      "r_flag": false
+    },
+    {
+      "course_code": "MEST 100",
+      "course_title": "Introduction to Islam in World Culture",
+      "credits": 3.0,
+      "quality_points": 9.9,
+      "grade": "B+",
+      "status": "completed",
+      "term": "Fall 2022",
+      "r_flag": false
+    },
+    {
+      "course_code": "PHYS 110",
+      "course_title": "University Physics I",
+      "credits": 3.0,
+      "quality_points": 8.1,
+      "grade": "B-",
+      "status": "completed",
+      "term": "Fall 2022",
+      "r_flag": false
+    },
+    {
+      "course_code": "PHYS 111",
+      "course_title": "University Physics I Lab",
+      "credits": 1.0,
+      "quality_points": 2.7,
+      "grade": "B-",
+      "status": "completed",
+      "term": "Fall 2022",
+      "r_flag": false
+    },
+    {
+      "course_code": "PHYS 220",
+      "course_title": "University Physics II",
+      "credits": 3.0,
+      "quality_points": 5.1,
+      "grade": "C-",
+      "status": "completed",
+      "term": "Spring 2023",
+      "r_flag": false
+    },
+    {
+      "course_code": "PHYS 221",
+      "course_title": "University Physics II Lab",
+      "credits": 1.0,
+      "quality_points": 2.3,
+      "grade": "C+",
+      "status": "completed",
+      "term": "Spring 2023",
+      "r_flag": false
+    },
+    {
+      "course_code": "PSYC 100",
+      "course_title": "Introduction to Psychology",
+      "credits": 3.0,
+      "quality_points": 12.0,
+      "grade": "A",
+      "status": "completed",
+      "term": "Fall 2024",
+      "r_flag": false
+    },
+    {
+      "course_code": "STAT 100",
+      "course_title": "Introductory Probability and Statistics",
+      "credits": 3.0,
+      "quality_points": 12.0,
+      "grade": "A",
+      "status": "completed",
+      "term": "Spring 2024",
+      "r_flag": false
+    },
+    {
+      "course_code": "UAES 200",
+      "course_title": "Survey of United Arab Emirates Studies",
+      "credits": 3.0,
+      "quality_points": 9.9,
+      "grade": "B+",
+      "status": "completed",
+      "term": "Spring 2024",
+      "r_flag": false
+    },
+    {
+      "course_code": "UNIV 100",
+      "course_title": "University Freshman Transition",
+      "credits": 1.0,
+      "quality_points": 4.0,
+      "grade": "A",
+      "status": "completed",
+      "term": "Fall 2022",
+      "r_flag": false
+    },
+    {
+      "course_code": "UNIV 200",
+      "course_title": "Innovation and Entrepreneurship",
+      "credits": 3.0,
+      "quality_points": 9.9,
+      "grade": "B+",
+      "status": "completed",
+      "term": "Spring 2023",
+      "r_flag": false
+    }
+  ],
+  "ocr_used": false,
+  "source": "csv"
+}
