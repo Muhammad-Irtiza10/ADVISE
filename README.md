@@ -1,6 +1,11 @@
-# Transcript Map - Academic Course Flowchart Analyzer
+# ADVISE - Academic Advising and Visualization System
 
-A Streamlit-based web application that visualizes academic course progression and dependencies through interactive flowcharts.
+A comprehensive academic advising platform with interactive course flowchart visualization powered by Streamlit.
+
+## Modules
+
+### Transcript Map (Current Module)
+An interactive course flowchart analyzer that visualizes academic course progression and dependencies.
 
 ## Features
 
@@ -17,7 +22,7 @@ A Streamlit-based web application that visualizes academic course progression an
 1. Clone the repository:
 ```bash
 git clone <your-repo-url>
-cd transcript-map
+cd ADVISE
 ```
 
 2. Create a virtual environment:
@@ -57,7 +62,7 @@ run_app.bat
 ## File Structure
 
 ```
-transcript-map/
+ADVISE/
 ├── app.py                      # Main Streamlit application
 ├── flowchart_template.html     # Cytoscape.js flowchart template
 ├── data/                       # Course data (prerequisites, statuses)
