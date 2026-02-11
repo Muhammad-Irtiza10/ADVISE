@@ -1,0 +1,175 @@
+"""
+Flowchart API Views
+
+Provides data for the course flowchart visualization.
+"""
+
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from django.core.serializers import serialize
+from .models import Course, CoursePrerequisite, CourseCorequisite
+from transcript.models import Transcript
+import json
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_flowchart_data(request):
+    """
+    GET /api/flowchart/
+    
+    Returns combined data for flowchart visualization:
+    - User's transcript courses (completed, in progress) for status
+    - Courses from user's specific schedule (based on major + academic year)
+    - Course positioning data from schedule
+    """
+    try:
+        # Get user's major
+        if not request.user.program:
+            return Response(
+                {'error': 'User has no program assigned. Please update your profile.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        major = request.user.program.code  # CS, CE, SE
+        
+        # Get user's academic year from transcript
+        academic_year = request.user.get_academic_year()
+        
+        if not academic_year:
+            return Response(
+                {'error': 'Cannot determine academic year. Please upload your transcript first.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Find the schedule for this major and academic year
+        from .models import Schedule
+        try:
+            schedule = Schedule.objects.get(academic_year=academic_year, major=major)
+        except Schedule.DoesNotExist:
+            return Response(
+                {'error': f'No schedule found for {major} {academic_year}. Please contact administrator.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        
+        # Get transcript data for statuses
+        try:
+            transcript = Transcript.objects.get(user=request.user)
+            # Extract the 'rows' array from course_json if it exists
+            if transcript.course_json and isinstance(transcript.course_json, dict):
+                transcript_data = transcript.course_json.get('rows', [])
+            else:
+                transcript_data = []
+        except Transcript.DoesNotExist:
+            transcript_data = []
+        
+        # Get courses that have year/semester data (from schedule parsing)
+        # Only courses with positioning data belong to this schedule
+        courses = Course.objects.filter(
+            year__isnull=False,
+            semester__isnull=False
+        ).exclude(
+            year='',
+            semester=''
+        ).prefetch_related('prerequisites', 'corequisites_from')
+        
+        courses_data = []
+        for course in courses:
+            # Get prerequisites
+            prereqs_obj = course.prerequisites.first()
+            prerequisites = prereqs_obj.prerequisite_logic if prereqs_obj else []
+            
+            # Get corequisites
+            corequisites = [
+                {
+                    'code': coreq.corequisite_course.code,
+                    'title': coreq.corequisite_course.title
+                }
+                for coreq in course.corequisites_from.all()
+            ]
+            
+            courses_data.append({
+                'code': course.code,
+                'title': course.title,
+                'credits': course.credits,
+                'year': course.year,
+                'semester': course.semester,
+                'prerequisites': prerequisites,
+                'corequisites': corequisites
+            })
+        
+        return Response({
+            'transcript': transcript_data,
+            'courses': courses_data,
+            'academic_year': academic_year,
+            'major': major
+        })
+    
+    except Exception as e:
+        return Response(
+            {'error': str(e)},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_course_details(request, course_code):
+    """
+    GET /api/flowchart/course/<course_code>/
+    
+    Returns detailed information about a specific course.
+    """
+    try:
+        course = Course.objects.get(code=course_code.upper())
+        
+        # Get prerequisites
+        prereqs_obj = course.prerequisites.first()
+        prerequisites = prereqs_obj.prerequisite_logic if prereqs_obj else []
+        
+        # Get corequisites
+        corequisites = [
+            {
+                'code': coreq.corequisite_course.code,
+                'title': coreq.corequisite_course.title
+            }
+            for coreq in course.corequisites_from.all()
+        ]
+        
+        # Get courses that have this as a prerequisite
+        required_for = []
+        for other_course in Course.objects.all():
+            prereqs_obj = other_course.prerequisites.first()
+            if prereqs_obj and prereqs_obj.prerequisite_logic:
+                # Check if this course appears in the prerequisite logic
+                prereq_str = str(prereqs_obj.prerequisite_logic)
+                if course_code.upper() in prereq_str:
+                    required_for.append({
+                        'code': other_course.code,
+                        'title': other_course.title
+                    })
+        
+        return Response({
+            'code': course.code,
+            'title': course.title,
+            'credits': course.credits,
+            'description': course.description,
+            'year': course.year,
+            'semester': course.semester,
+            'prerequisites': prerequisites,
+            'corequisites': corequisites,
+            'required_for': required_for
+        })
+    
+    except Course.DoesNotExist:
+        return Response(
+            {'error': 'Course not found'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    except Exception as e:
+        return Response(
+            {'error': str(e)},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )

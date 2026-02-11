@@ -2,6 +2,7 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 import random
 import string
+import re
 from datetime import datetime, timedelta
 
 class Program(models.Model):
@@ -50,6 +51,40 @@ class User(AbstractUser):
                 self.save()
                 return True
         return False
+    
+    def get_academic_year(self):
+        """
+        Get the academic year based on transcript's admitted_term.
+        Parses "Fall 2022" or "Spring 2023" from transcript.
+        
+        Returns:
+            "2022-2023" for Fall 2022
+            "2022-2023" for Spring 2023
+            None if no transcript or can't parse
+        """
+        # Get transcript if exists
+        if not hasattr(self, 'transcript'):
+            return None
+        
+        try:
+            admitted_term = self.transcript.admitted_term
+            if not admitted_term:
+                return None
+            
+            # Parse "Fall 2022" or "Spring 2023"
+            match = re.search(r'(Fall|Spring)\s+(\d{4})', admitted_term, re.IGNORECASE)
+            if not match:
+                return None
+            
+            semester = match.group(1).capitalize()
+            year = int(match.group(2))
+            
+            if semester == 'Fall':
+                return f"{year}-{year + 1}"
+            else:  # Spring
+                return f"{year - 1}-{year}"
+        except:
+            return None
     
     def __str__(self):
         return f"{self.first_name} {self.last_name} ({self.student_id})"
