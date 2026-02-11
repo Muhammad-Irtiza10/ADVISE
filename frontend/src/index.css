@@ -1,0 +1,169 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Core brand colors - deep academic navy */
+    --background: 222 47% 11%;
+    --foreground: 210 40% 98%;
+
+    --card: 222 47% 14%;
+    --card-foreground: 210 40% 98%;
+
+    --popover: 222 47% 12%;
+    --popover-foreground: 210 40% 98%;
+
+    --primary: 199 89% 48%;
+    --primary-foreground: 222 47% 11%;
+
+    --secondary: 217 33% 22%;
+    --secondary-foreground: 210 40% 98%;
+
+    --muted: 217 33% 18%;
+    --muted-foreground: 215 20% 65%;
+
+    --accent: 199 89% 48%;
+    --accent-foreground: 222 47% 11%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 217 33% 22%;
+    --input: 217 33% 22%;
+    --ring: 199 89% 48%;
+
+    --radius: 0.75rem;
+
+    /* Course year colors - matching flow diagram */
+    --year-1: 142 71% 45%;
+    --year-2: 48 96% 53%;
+    --year-3: 24 95% 53%;
+    --year-4: 221 83% 53%;
+    
+    /* Status colors */
+    --status-completed: 142 71% 45%;
+    --status-in-progress: 48 96% 53%;
+    --status-pending: 217 33% 35%;
+
+    /* Gradients */
+    --gradient-primary: linear-gradient(135deg, hsl(199 89% 48%), hsl(217 91% 60%));
+    --gradient-card: linear-gradient(145deg, hsl(222 47% 16%), hsl(222 47% 12%));
+    --gradient-sidebar: linear-gradient(180deg, hsl(222 47% 13%), hsl(222 47% 9%));
+
+    /* Shadows */
+    --shadow-sm: 0 2px 8px -2px hsl(222 47% 5% / 0.5);
+    --shadow-md: 0 4px 16px -4px hsl(222 47% 5% / 0.5);
+    --shadow-lg: 0 8px 32px -8px hsl(222 47% 5% / 0.6);
+    --shadow-glow: 0 0 20px hsl(199 89% 48% / 0.3);
+
+    --sidebar-background: 222 47% 9%;
+    --sidebar-foreground: 210 40% 98%;
+    --sidebar-primary: 199 89% 48%;
+    --sidebar-primary-foreground: 222 47% 11%;
+    --sidebar-accent: 217 33% 18%;
+    --sidebar-accent-foreground: 210 40% 98%;
+    --sidebar-border: 217 33% 18%;
+    --sidebar-ring: 199 89% 48%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-family: 'Inter', sans-serif;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+  }
+}
+
+@layer components {
+  .glass-card {
+    @apply bg-card/80 backdrop-blur-xl border border-border/50 rounded-xl;
+    box-shadow: var(--shadow-md);
+  }
+
+  .gradient-text {
+    @apply bg-clip-text text-transparent;
+    background-image: var(--gradient-primary);
+  }
+
+  .glow-effect {
+    box-shadow: var(--shadow-glow);
+  }
+
+  .course-year-1 {
+    @apply bg-[hsl(var(--year-1))] text-background;
+  }
+
+  .course-year-2 {
+    @apply bg-[hsl(var(--year-2))] text-background;
+  }
+
+  .course-year-3 {
+    @apply bg-[hsl(var(--year-3))] text-background;
+  }
+
+  .course-year-4 {
+    @apply bg-[hsl(var(--year-4))] text-background;
+  }
+
+  .status-completed {
+    @apply bg-[hsl(var(--status-completed))]/20 text-[hsl(var(--status-completed))] border border-[hsl(var(--status-completed))]/30;
+  }
+
+  .status-in-progress {
+    @apply bg-[hsl(var(--status-in-progress))]/20 text-[hsl(var(--status-in-progress))] border border-[hsl(var(--status-in-progress))]/30;
+  }
+
+  .status-pending {
+    @apply bg-[hsl(var(--status-pending))]/20 text-[hsl(var(--status-pending))] border border-[hsl(var(--status-pending))]/30;
+  }
+}
+
+@layer utilities {
+  .animate-float {
+    animation: float 6s ease-in-out infinite;
+  }
+
+  .animate-pulse-slow {
+    animation: pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  .animate-fade-in {
+    animation: fadeIn 0.5s ease-out forwards;
+  }
+
+  .animate-slide-up {
+    animation: slideUp 0.5s ease-out forwards;
+  }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from { 
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to { 
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

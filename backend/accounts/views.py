@@ -1,0 +1,124 @@
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.response import Response
+from rest_framework.permissions import AllowAny
+from rest_framework_simplejwt.tokens import RefreshToken
+from django.contrib.auth import authenticate
+from django.core.mail import send_mail
+from django.conf import settings
+from .models import User, Program
+from .serializers import UserRegistrationSerializer, UserSerializer, ProgramSerializer
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def register_user(request):
+    """Register a new user and send OTP"""
+    serializer = UserRegistrationSerializer(data=request.data)
+    
+    if serializer.is_valid():
+        user = serializer.save()
+        
+        # Generate OTP
+        otp = user.generate_otp()
+        
+        # Send OTP via email
+        try:
+            send_mail(
+                subject='ADVISE - Email Verification Code',
+                message=f'Your verification code is: {otp}\n\nThis code will expire in 10 minutes.',
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[user.email],
+                fail_silently=False,
+            )
+        except Exception as e:
+            # If email fails, delete the user and return error
+            user.delete()
+            return Response(
+                {'message': 'Failed to send verification email. Please try again.'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+        
+        return Response(
+            {'message': 'Registration successful. Please check your email for verification code.'},
+            status=status.HTTP_201_CREATED
+        )
+    
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def verify_otp(request):
+    """Verify OTP and activate user account"""
+    email = request.data.get('email')
+    otp = request.data.get('otp')
+    
+    if not email or not otp:
+        return Response(
+            {'message': 'Email and OTP are required'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    try:
+        user = User.objects.get(email=email)
+    except User.DoesNotExist:
+        return Response(
+            {'message': 'User not found'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    if user.verify_otp(otp):
+        user.is_active = True  # Activate the user
+        user.save()
+        return Response(
+            {'message': 'Email verified successfully! You can now log in.'},
+            status=status.HTTP_200_OK
+        )
+    else:
+        return Response(
+            {'message': 'Invalid or expired OTP'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def login_user(request):
+    """Login user and return JWT tokens"""
+    email = request.data.get('email')
+    password = request.data.get('password')
+    
+    if not email or not password:
+        return Response(
+            {'message': 'Email and password are required'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    user = authenticate(username=email, password=password)
+    
+    if user is None:
+        return Response(
+            {'message': 'Invalid credentials'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+    
+    if not user.is_email_verified:
+        return Response(
+            {'message': 'Please verify your email first'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Generate JWT tokens
+    refresh = RefreshToken.for_user(user)
+    
+    return Response({
+        'refresh': str(refresh),
+        'access': str(refresh.access_token),
+        'user': UserSerializer(user).data
+    }, status=status.HTTP_200_OK)
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def get_programs(request):
+    """Get list of all programs"""
+    programs = Program.objects.all()
+    serializer = ProgramSerializer(programs, many=True)
+    return Response(serializer.data)

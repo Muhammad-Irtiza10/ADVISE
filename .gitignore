@@ -3,6 +3,11 @@
 venv/
 env/
 
+# Environment variables (contains sensitive data)
+.env
+*.env
+!.env.example
+
 # Python cache files
 __pycache__/
 *.py[cod]
@@ -12,12 +17,19 @@ __pycache__/
 # Streamlit cache
 .streamlit/
 
+# Streamlit prototypes - keep locally, don't push to GitHub
+_streamlit_prototypes/
+
 # CSV export files (keep sample data if needed, ignore personal data)
 *_export.csv
 Transcript*.csv
 
 # JSON parsed files (these are generated from CSV uploads)
 transcript_parsed*.json
+
+# Database files
+*.sqlite3
+db.sqlite3
 
 # IDE settings
 .vscode/
