@@ -3,6 +3,9 @@
 venv/
 env/
 
+# Node modules
+node_modules/
+
 # Environment variables (contains sensitive data)
 .env
 *.env
