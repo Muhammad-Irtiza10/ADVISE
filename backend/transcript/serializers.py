@@ -32,9 +32,10 @@ class CourseRecordSerializer(serializers.ModelSerializer):
 class TranscriptSerializer(serializers.ModelSerializer):
     """
     Serializer for transcript with nested course records.
+    Returns deduplicated courses.
     """
     
-    courses = CourseRecordSerializer(many=True, read_only=True)
+    courses = serializers.SerializerMethodField()
     stats = serializers.SerializerMethodField()
     
     class Meta:
@@ -56,11 +57,44 @@ class TranscriptSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'uploaded_at', 'updated_at', 'course_json']
     
+    def get_courses(self, obj):
+        """
+        Get deduplicated courses from course_json.
+        This ensures consistency between all views.
+        """
+        if not obj.course_json:
+            obj.course_json = obj.generate_course_json()
+            obj.save()
+        
+        courses_data = obj.course_json.get('rows', [])
+        
+        # Convert to match CourseRecord structure for frontend compatibility
+        return [
+            {
+                'id': idx,  # Generate temporary ID
+                'course_code': course['course_code'],
+                'course_title': course['course_title'],
+                'credits': course['credits'],
+                'grade': course['grade'],
+                'quality_points': course['quality_points'],
+                'status': course['status'],
+                'term': course['term'],
+                'r_flag': course['r_flag'],
+            }
+            for idx, course in enumerate(courses_data)
+        ]
+    
     def get_stats(self, obj):
         """
-        Get transcript statistics.
+        Get transcript statistics from deduplicated course_json.
+        This ensures stats reflect deduplicated courses, not raw database records.
         """
-        return obj.get_stats()
+        if obj.course_json and isinstance(obj.course_json, dict) and 'stats' in obj.course_json:
+            # Use pre-calculated stats from course_json (already deduplicated)
+            return obj.course_json['stats']
+        else:
+            # Fallback: recalculate (shouldn't happen in normal flow)
+            return obj.get_stats()
 
 
 class TranscriptUploadSerializer(serializers.Serializer):

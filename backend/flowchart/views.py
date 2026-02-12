@@ -57,7 +57,7 @@ def get_flowchart_data(request):
         # Get transcript data for statuses
         try:
             transcript = Transcript.objects.get(user=request.user)
-            # Extract the 'rows' array from course_json if it exists
+            # Extract the 'rows' array from course_json if it exists (already deduplicated)
             if transcript.course_json and isinstance(transcript.course_json, dict):
                 transcript_data = transcript.course_json.get('rows', [])
             else:

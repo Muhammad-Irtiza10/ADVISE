@@ -200,11 +200,19 @@ def get_transcript(request):
 def get_transcript_stats(request):
     """
     Get transcript statistics only (for dashboard cards).
+    Uses deduplicated stats from course_json.
     """
     
     try:
         transcript = Transcript.objects.get(user=request.user)
-        stats = transcript.get_stats()
+        
+        # Use stats from course_json (already deduplicated)
+        if transcript.course_json and isinstance(transcript.course_json, dict) and 'stats' in transcript.course_json:
+            stats = transcript.course_json['stats']
+        else:
+            # Fallback: calculate fresh (shouldn't happen in normal flow)
+            stats = transcript.get_stats()
+        
         return Response(stats)
     
     except Transcript.DoesNotExist:
