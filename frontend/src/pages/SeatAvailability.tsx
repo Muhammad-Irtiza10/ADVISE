@@ -1,0 +1,485 @@
+import { useState, useMemo, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { useScheduleState } from "@/contexts/ScheduleContext";
+import { Section, ScheduleOption } from "@/types/course";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import { Search, Download, Plus, X, ChevronDown, ChevronUp, ChevronLeft, ChevronRight } from "lucide-react";
+import { TERMS, parseTimeSlots, getDayPattern, generateSchedules, detectCourseConflicts } from "@/services/scheduleService";
+import { useToast } from "@/hooks/use-toast";
+
+export default function SeatAvailability() {
+  const {
+    selectedTerm,
+    setSelectedTerm,
+    sections,
+    fetchCourses,
+    isLoading,
+    courseSelections,
+    addCourse,
+    removeCourse,
+    updatePreference,
+  } = useScheduleState();
+  const navigate = useNavigate();
+  const { toast } = useToast();
+
+  const [search, setSearch] = useState("");
+  const [showFull, setShowFull] = useState(false);
+  const [expandedCourse, setExpandedCourse] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 30;
+
+  const filtered = useMemo(() => {
+    let result = sections;
+    if (!showFull) result = result.filter((s) => !s.is_full);
+    if (search) {
+      const q = search.toLowerCase();
+      result = result.filter(
+        (s) =>
+          s.course_code.toLowerCase().includes(q) ||
+          s.course_title.toLowerCase().includes(q) ||
+          s.teacher.toLowerCase().includes(q)
+      );
+    }
+    return result;
+  }, [sections, search, showFull]);
+
+  const totalPages = Math.ceil(filtered.length / pageSize);
+
+  const displayedSections = useMemo(() => {
+    const startIndex = (currentPage - 1) * pageSize;
+    const endIndex = startIndex + pageSize;
+    return filtered.slice(startIndex, endIndex);
+  }, [filtered, currentPage, pageSize]);
+
+  // Reset to page 1 when search changes or new courses are fetched
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, sections]);
+
+  const getPageNumbers = () => {
+    const pages: (number | string)[] = [];
+    const showEllipsisThreshold = 7;
+
+    if (totalPages <= showEllipsisThreshold) {
+      // Show all pages if total is 7 or less
+      for (let i = 1; i <= totalPages; i++) {
+        pages.push(i);
+      }
+    } else {
+      // Always show first page
+      pages.push(1);
+
+      if (currentPage > 3) {
+        pages.push('...');
+      }
+
+      // Show pages around current page
+      const start = Math.max(2, currentPage - 1);
+      const end = Math.min(totalPages - 1, currentPage + 1);
+
+      for (let i = start; i <= end; i++) {
+        pages.push(i);
+      }
+
+      if (currentPage < totalPages - 2) {
+        pages.push('...');
+      }
+
+      // Always show last page
+      if (totalPages > 1) {
+        pages.push(totalPages);
+      }
+    }
+
+    return pages;
+  };
+
+  const uniqueCourses = useMemo(() => {
+    const map = new Map<string, string>();
+    sections.forEach((s) => map.set(s.course_code, s.course_title));
+    return map;
+  }, [sections]);
+
+  const getInstructors = (courseCode: string) => {
+    const instructors = new Set<string>();
+    sections.filter((s) => s.course_code === courseCode).forEach((s) => instructors.add(s.teacher));
+    return Array.from(instructors);
+  };
+
+  const getDayPatterns = (courseCode: string, instructor: string | null) => {
+    const patterns = new Set<string>();
+    sections
+      .filter((s) => s.course_code === courseCode && (!instructor || s.teacher === instructor))
+      .forEach((s) => patterns.add(getDayPattern(parseTimeSlots(s.day_time_raw))));
+    return Array.from(patterns);
+  };
+
+  const getMatchingSections = (courseCode: string, instructor: string | null, dayPattern: string | null) => {
+    return sections.filter((s) => {
+      if (s.course_code !== courseCode) return false;
+      if (instructor && s.teacher !== instructor) return false;
+      if (dayPattern && getDayPattern(parseTimeSlots(s.day_time_raw)) !== dayPattern) return false;
+      return true;
+    });
+  };
+
+  const allPrefsSelected = Object.values(courseSelections).every((p) => p.instructor && p.day_pattern);
+  const hasSelections = Object.keys(courseSelections).length > 0;
+
+  const handleGenerate = () => {
+    setGenerating(true);
+    setTimeout(() => {
+      const sectionsByCourse = new Map<string, Section[]>();
+      for (const [code, prefs] of Object.entries(courseSelections)) {
+        const matching = getMatchingSections(code, prefs.instructor, prefs.day_pattern);
+        sectionsByCourse.set(code, matching);
+      }
+
+      // Check for total conflicts first
+      const conflicts = detectCourseConflicts(sectionsByCourse);
+      
+      if (conflicts.length > 0) {
+        // Build a detailed conflict message
+        const conflictMessages = conflicts.map(conflict => {
+          const times = conflict.conflictTimes.map(ct => `${ct.day} (${ct.time1} vs ${ct.time2})`).join(", ");
+          return `• ${conflict.course1} conflicts with ${conflict.course2} on ${times}`;
+        }).join("\n");
+        
+        toast({
+          title: "⚠️ Course Conflicts Detected",
+          description: `The following courses have complete scheduling conflicts:\n\n${conflictMessages}\n\nPlease adjust your instructor or day preferences to resolve these conflicts.`,
+          variant: "destructive",
+        });
+        setGenerating(false);
+        return;
+      }
+
+      // Generate schedules
+      const schedules = generateSchedules(sectionsByCourse);
+      
+      if (schedules.length === 0) {
+        toast({
+          title: "No Valid Schedules Found",
+          description: "Could not find any conflict-free schedule combinations. Try adjusting your preferences.",
+          variant: "destructive",
+        });
+        setGenerating(false);
+        return;
+      }
+
+      const scheduleOptions = schedules.map((sections) => ({ sections }));
+      sessionStorage.setItem("scheduleResults", JSON.stringify(scheduleOptions));
+      
+      toast({
+        title: "✓ Schedules Generated",
+        description: `Found ${schedules.length} valid schedule option${schedules.length > 1 ? 's' : ''}.`,
+      });
+      
+      setGenerating(false);
+      navigate("/dashboard/schedule-results");
+    }, 600);
+  };
+
+  return (
+    <div className="p-6 lg:p-8 max-w-7xl mx-auto space-y-6 animate-fade-in">
+      {/* Header with term selector */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Seat Availability</h1>
+          <p className="text-muted-foreground mt-1">Browse courses and build your schedule</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <Select value={selectedTerm} onValueChange={setSelectedTerm}>
+            <SelectTrigger className="w-[180px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {TERMS.map((term) => (
+                <SelectItem key={term.id} value={term.id}>
+                  {term.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button onClick={fetchCourses} disabled={isLoading} size="sm">
+            {isLoading ? "Loading..." : "Fetch Courses"}
+          </Button>
+        </div>
+      </div>
+
+      {sections.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-24">
+          <div className="glass-card p-8 text-center max-w-md">
+            <Download className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+            <h2 className="text-xl font-semibold text-foreground mb-2">No Courses Loaded</h2>
+            <p className="text-muted-foreground mb-6">
+              Select a term above and click "Fetch Courses" to get started.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Filters */}
+          <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search by code, title, or instructor..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9 bg-card border-border"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <Switch checked={showFull} onCheckedChange={setShowFull} />
+              <span className="text-sm text-muted-foreground">Show full sections</span>
+            </div>
+          </div>
+
+          {/* Course table */}
+          <div className="glass-card overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-secondary/20">
+              <p className="text-sm text-muted-foreground">
+                Showing <span className="font-medium text-foreground">{(currentPage - 1) * pageSize + 1}</span> to <span className="font-medium text-foreground">{Math.min(currentPage * pageSize, filtered.length)}</span> of <span className="font-medium text-foreground">{filtered.length}</span> courses
+              </p>
+              {totalPages > 1 && (
+                <p className="text-sm text-muted-foreground">
+                  Page <span className="font-medium text-foreground">{currentPage}</span> of <span className="font-medium text-foreground">{totalPages}</span>
+                </p>
+              )}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-secondary/30">
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Code</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Section</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Title</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Seats</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Instructor</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Days/Times</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {displayedSections.map((section) => (
+                    <tr key={section.section_key} className="border-b border-border/50 hover:bg-secondary/20">
+                      <td className="px-4 py-3 font-medium text-foreground">{section.course_code}</td>
+                      <td className="px-4 py-3 text-muted-foreground">{section.section_number}</td>
+                      <td className="px-4 py-3 text-foreground">{section.course_title}</td>
+                      <td className="px-4 py-3">
+                        <Badge
+                          variant={section.is_full ? "destructive" : section.available_seats < 10 ? "default" : "secondary"}
+                          className={
+                            section.is_full
+                              ? ""
+                              : section.available_seats < 10
+                              ? "bg-warning/20 text-warning border-warning/30"
+                              : "bg-success/20 text-success border-success/30"
+                          }
+                        >
+                          {section.available_seats}/{section.capacity}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">{section.teacher}</td>
+                      <td className="px-4 py-3 text-muted-foreground max-w-xs truncate">{section.day_time_raw}</td>
+                      <td className="px-4 py-3">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            if (!courseSelections[section.course_code]) {
+                              addCourse(section.course_code);
+                            }
+                          }}
+                          disabled={!!courseSelections[section.course_code]}
+                        >
+                          <Plus className="h-4 w-4 mr-1" /> Add
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {totalPages > 1 && (
+              <div className="flex items-center justify-center gap-2 px-4 py-3 border-t border-border bg-secondary/10">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                  disabled={currentPage === 1}
+                  className="h-8 w-8 p-0"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                
+                {getPageNumbers().map((page, idx) => (
+                  page === '...' ? (
+                    <span key={`ellipsis-${idx}`} className="px-2 text-muted-foreground">...</span>
+                  ) : (
+                    <Button
+                      key={page}
+                      size="sm"
+                      variant={currentPage === page ? "default" : "outline"}
+                      onClick={() => setCurrentPage(page as number)}
+                      className={`h-8 w-8 p-0 ${currentPage === page ? 'bg-primary text-primary-foreground' : ''}`}
+                    >
+                      {page}
+                    </Button>
+                  )
+                ))}
+                
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                  disabled={currentPage === totalPages}
+                  className="h-8 w-8 p-0"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {/* Selected courses & preferences */}
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-semibold text-foreground">Course Preferences</h2>
+            {hasSelections && (
+              <Button
+                onClick={handleGenerate}
+                disabled={!allPrefsSelected || generating}
+                className="bg-primary hover:bg-primary/90"
+              >
+                {generating ? "Generating..." : "Generate Schedules"}
+              </Button>
+            )}
+          </div>
+
+          {!hasSelections ? (
+            <div className="glass-card p-8 text-center">
+              <p className="text-muted-foreground">
+                Add courses from the table above to start building your schedule.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {Object.entries(courseSelections).map(([code, prefs]) => {
+                const courseTitle = uniqueCourses.get(code);
+                const instructors = getInstructors(code);
+                const dayPatterns = getDayPatterns(code, prefs.instructor);
+                const matchingSections = getMatchingSections(code, prefs.instructor, prefs.day_pattern);
+                const isExpanded = expandedCourse === code;
+
+                return (
+                  <div key={code} className="glass-card p-4">
+                    <div className="flex items-start justify-between mb-3">
+                      <div>
+                        <h3 className="font-semibold text-foreground">{code}</h3>
+                        <p className="text-sm text-muted-foreground">{courseTitle}</p>
+                      </div>
+                      <Button size="icon" variant="ghost" onClick={() => removeCourse(code)}>
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-1.5 block">Instructor</label>
+                        <Select
+                          value={prefs.instructor || ""}
+                          onValueChange={(val) => updatePreference(code, "instructor", val)}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select instructor" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {instructors.map((inst) => (
+                              <SelectItem key={inst} value={inst}>
+                                {inst}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-1.5 block">Day Pattern</label>
+                        <Select
+                          value={prefs.day_pattern || ""}
+                          onValueChange={(val) => updatePreference(code, "day_pattern", val)}
+                          disabled={!prefs.instructor}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select days" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {dayPatterns.map((pattern) => (
+                              <SelectItem key={pattern} value={pattern}>
+                                {pattern}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    {prefs.instructor && prefs.day_pattern && (
+                      <div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setExpandedCourse(isExpanded ? null : code)}
+                          className="w-full justify-between text-muted-foreground hover:text-foreground"
+                        >
+                          <span className="text-xs">
+                            {matchingSections.length} matching section{matchingSections.length !== 1 ? "s" : ""}
+                          </span>
+                          {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                        </Button>
+
+                        {isExpanded && (
+                          <div className="mt-2 space-y-1 border-t border-border pt-2">
+                            {matchingSections.map((sec) => (
+                              <div
+                                key={sec.section_key}
+                                className="text-xs p-2 rounded bg-secondary/30 flex justify-between items-center"
+                              >
+                                <div>
+                                  <span className="font-medium text-foreground">Section {sec.section_number}</span>
+                                  <span className="text-muted-foreground ml-2">{sec.day_time_raw}</span>
+                                </div>
+                                <Badge
+                                  variant="secondary"
+                                  className={
+                                    sec.is_full
+                                      ? "bg-destructive/20 text-destructive"
+                                      : sec.available_seats < 10
+                                      ? "bg-warning/20 text-warning"
+                                      : "bg-success/20 text-success"
+                                  }
+                                >
+                                  {sec.available_seats}/{sec.capacity}
+                                </Badge>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

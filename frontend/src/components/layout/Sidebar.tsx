@@ -9,7 +9,9 @@ import {
   Users, 
   MessageCircle,
   LogOut,
-  ChevronLeft
+  ChevronLeft,
+  BookOpen,
+  CalendarCheck
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
@@ -20,6 +22,8 @@ const navItems = [
   { icon: FileText, label: "Transcript", path: "/dashboard/transcript" },
   { icon: GitBranch, label: "Course Flow", path: "/dashboard/course-flow" },
   { icon: Calendar, label: "Graduation Timeline", path: "/dashboard/timeline" },
+  { icon: BookOpen, label: "Seat Availability", path: "/dashboard/seat-availability" },
+  { icon: CalendarCheck, label: "My Schedules", path: "/dashboard/schedule-results" },
   { icon: Users, label: "Tutor Services", path: "/dashboard/tutors" },
   { icon: MessageCircle, label: "AI Assistant", path: "/dashboard/assistant" },
 ];

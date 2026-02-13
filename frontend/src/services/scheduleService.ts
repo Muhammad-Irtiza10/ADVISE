@@ -1,0 +1,282 @@
+import { Section, Term } from "@/types/course";
+import { MOCK_SECTIONS } from "@/data/mockData";
+
+// Term configuration matching the backend
+export const TERMS: Term[] = [
+  {
+    id: "2026SP",
+    name: "Spring 2026",
+  },
+  {
+    id: "2025FA",
+    name: "Fall 2025",
+  },
+];
+
+// AURAK public schedule URLs
+const TERM_URLS: Record<string, string> = {
+  "2026SP": "https://eums.aurak.ac.ae/Public/Schedule?O4Q3pr/tXYacjW5DcF31VgsNp7OGnGQaGPOWaghvO1Cmkzcrbna7gkBQzA/RZgy6",
+  "2025FA": "https://eums.aurak.ac.ae/Public/Schedule?pP2B+WCXM9sACe+cp4Q16A6gEIfjTaNVFaBGrVQLhJk=",
+};
+
+/**
+ * Fetch courses from the backend Django API
+ * Endpoint: /api/flowchart/schedule/?term=2026SP
+ * Falls back to mock data if API is unavailable
+ */
+export async function fetchCoursesFromAPI(termCode: string): Promise<Section[]> {
+  try {
+    const response = await fetch(
+      `http://localhost:8000/api/flowchart/schedule/?term=${termCode}`,
+      { signal: AbortSignal.timeout(10000) } // 10 second timeout for AURAK scraping
+    );
+
+    if (!response.ok) {
+      throw new Error(`Failed to fetch courses: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+
+    // The backend returns { sections: [...], term: "...", total_sections: ... }
+    const sections = data.sections || [];
+
+    // Transform the API response to match our Section interface
+    return sections.map((item: any) => ({
+      course_code: item.course_code || "",
+      section_number: item.section_number || "",
+      course_title: item.course_title || "",
+      credits: typeof item.credits === "number" ? item.credits : parseInt(item.credits || "0", 10),
+      available_seats: typeof item.available_seats === "number" ? item.available_seats : parseInt(item.available_seats || "0", 10),
+      registered: typeof item.registered === "number" ? item.registered : parseInt(item.registered || "0", 10),
+      capacity: item.capacity || 0,
+      is_full: item.is_full || false,
+      teacher: item.teacher || "",
+      day_time_raw: item.day_time_raw || "",
+      term: item.term || termCode,
+      section_key: item.section_key || `${termCode}|${item.course_code}|${item.section_number}`,
+    }));
+  } catch (error) {
+    console.warn("API unavailable, using mock data:", error);
+    // Fallback to mock data
+    return MOCK_SECTIONS.filter((s) => s.term === termCode);
+  }
+}
+
+/**
+ * Parse day/time/room field into time slots
+ * Example: "Mon 9:00AM-10:15AM On G-204, Wed 9:00AM-10:15AM On G-204"
+ */
+export function parseTimeSlots(dayTimeRaw: string): { day: string; start: string; end: string }[] {
+  if (!dayTimeRaw || typeof dayTimeRaw !== "string" || dayTimeRaw.trim() === "") {
+    return [];
+  }
+
+  const slots: { day: string; start: string; end: string }[] = [];
+  const parts = dayTimeRaw.split(",").map((p) => p.trim());
+
+  for (const part of parts) {
+    const match = part.match(/(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+(\d{1,2}:\d{2}[AP]M)-(\d{1,2}:\d{2}[AP]M)/);
+    if (match) {
+      slots.push({ day: match[1], start: match[2], end: match[3] });
+    }
+  }
+
+  return slots;
+}
+
+/**
+ * Convert time string like '9:00AM' to minutes since midnight
+ */
+export function timeToMinutes(timeStr: string): number {
+  const match = timeStr.match(/(\d+):(\d+)(AM|PM)/);
+  if (!match) return 0;
+
+  let hours = parseInt(match[1], 10);
+  const minutes = parseInt(match[2], 10);
+  const period = match[3];
+
+  if (period === "PM" && hours !== 12) {
+    hours += 12;
+  }
+  if (period === "AM" && hours === 12) {
+    hours = 0;
+  }
+
+  return hours * 60 + minutes;
+}
+
+/**
+ * Check if two time slots conflict
+ */
+export function hasTimeConflict(
+  slot1: { day: string; start: string; end: string },
+  slot2: { day: string; start: string; end: string }
+): boolean {
+  if (slot1.day !== slot2.day) {
+    return false;
+  }
+
+  const s1Start = timeToMinutes(slot1.start);
+  const s1End = timeToMinutes(slot1.end);
+  const s2Start = timeToMinutes(slot2.start);
+  const s2End = timeToMinutes(slot2.end);
+
+  // Conflicts if one starts before the other ends
+  return !(s1End <= s2Start || s2End <= s1Start);
+}
+
+/**
+ * Check if two sections have any time conflicts
+ */
+export function sectionsConflict(section1: Section, section2: Section): boolean {
+  const slots1 = parseTimeSlots(section1.day_time_raw);
+  const slots2 = parseTimeSlots(section2.day_time_raw);
+
+  for (const slot1 of slots1) {
+    for (const slot2 of slots2) {
+      if (hasTimeConflict(slot1, slot2)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Extract day pattern from time slots (e.g., 'Mon/Wed' or 'Tue/Thu')
+ */
+export function getDayPattern(slots: { day: string; start: string; end: string }[]): string {
+  if (!slots || slots.length === 0) {
+    return "No Schedule";
+  }
+
+  const days = [...new Set(slots.map((slot) => slot.day))].sort();
+  return days.join("/");
+}
+
+/**
+ * Generate all possible schedule combinations without conflicts
+ */
+export function generateSchedules(sectionsByCourse: Map<string, Section[]>): Section[][] {
+  const courses = Array.from(sectionsByCourse.keys());
+  if (courses.length === 0) return [];
+
+  const results: Section[][] = [];
+
+  function backtrack(courseIndex: number, currentSchedule: Section[]) {
+    if (courseIndex === courses.length) {
+      results.push([...currentSchedule]);
+      return;
+    }
+
+    const courseSections = sectionsByCourse.get(courses[courseIndex]) || [];
+
+    for (const section of courseSections) {
+      // Check if this section conflicts with any section in current schedule
+      let hasConflict = false;
+      for (const existingSection of currentSchedule) {
+        if (sectionsConflict(section, existingSection)) {
+          hasConflict = true;
+          break;
+        }
+      }
+
+      if (!hasConflict) {
+        currentSchedule.push(section);
+        backtrack(courseIndex + 1, currentSchedule);
+        currentSchedule.pop();
+      }
+    }
+  }
+
+  backtrack(0, []);
+  return results;
+}
+
+/**
+ * Detect which courses have conflicting time slots
+ * Returns detailed conflict information for debugging
+ */
+export function detectCourseConflicts(sectionsByCourse: Map<string, Section[]>): Array<{
+  course1: string;
+  course2: string;
+  course1Title: string;
+  course2Title: string;
+  course1Instructor: string;
+  course2Instructor: string;
+  course1Days: string;
+  course2Days: string;
+  conflictTimes: Array<{
+    day: string;
+    time1: string;
+    time2: string;
+  }>;
+}> {
+  const courses = Array.from(sectionsByCourse.keys());
+  const conflicts: Array<any> = [];
+
+  // Check every pair of courses
+  for (let i = 0; i < courses.length; i++) {
+    for (let j = i + 1; j < courses.length; j++) {
+      const course1 = courses[i];
+      const course2 = courses[j];
+
+      const sections1 = sectionsByCourse.get(course1) || [];
+      const sections2 = sectionsByCourse.get(course2) || [];
+
+      // Check if ALL sections of these courses conflict
+      let allConflict = true;
+
+      for (const section1 of sections1) {
+        let hasNonConflict = false;
+        for (const section2 of sections2) {
+          if (!sectionsConflict(section1, section2)) {
+            hasNonConflict = true;
+            break;
+          }
+        }
+        if (hasNonConflict) {
+          allConflict = false;
+          break;
+        }
+      }
+
+      // If all sections conflict, gather details
+      if (allConflict && sections1.length > 0 && sections2.length > 0) {
+        const section1 = sections1[0];
+        const section2 = sections2[0];
+
+        const conflictingTimes: Array<{ day: string; time1: string; time2: string }> = [];
+        const slots1 = parseTimeSlots(section1.day_time_raw);
+        const slots2 = parseTimeSlots(section2.day_time_raw);
+
+        for (const slot1 of slots1) {
+          for (const slot2 of slots2) {
+            if (hasTimeConflict(slot1, slot2)) {
+              conflictingTimes.push({
+                day: slot1.day,
+                time1: `${slot1.start}-${slot1.end}`,
+                time2: `${slot2.start}-${slot2.end}`,
+              });
+            }
+          }
+        }
+
+        conflicts.push({
+          course1,
+          course2,
+          course1Title: section1.course_title,
+          course2Title: section2.course_title,
+          course1Instructor: section1.teacher,
+          course2Instructor: section2.teacher,
+          course1Days: getDayPattern(slots1),
+          course2Days: getDayPattern(slots2),
+          conflictTimes: conflictingTimes,
+        });
+      }
+    }
+  }
+
+  return conflicts;
+}
