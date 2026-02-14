@@ -17,6 +17,7 @@ from rest_framework.response import Response
 from django.db import transaction
 
 from .models import Transcript, CourseRecord
+from flowchart.models import Course
 from .serializers import (
     TranscriptSerializer,
     TranscriptUploadSerializer,
@@ -330,13 +331,15 @@ def get_gpa_calculator_data(request):
             
             # Handle in-progress courses
             if status_val == 'in_progress':
-                # Clean credits: use 3.0 if None or NaN
-                clean_credits = 3.0
-                if credits is not None:
-                    try:
-                        clean_credits = float(credits)
-                    except (ValueError, TypeError):
-                        clean_credits = 3.0
+                # Fetch credits from Course table only (transcript doesn't have credits for in-progress)
+                clean_credits = 3.0  # Default fallback
+                
+                try:
+                    course_obj = Course.objects.filter(code=code).first()
+                    if course_obj:
+                        clean_credits = course_obj.credits
+                except Exception:
+                    pass  # Use default 3.0 if lookup fails
                 
                 in_progress_courses.append({
                     'course_code': code,
