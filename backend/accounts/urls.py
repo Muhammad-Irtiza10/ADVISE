@@ -6,4 +6,6 @@ urlpatterns = [
     path('verify-otp/', views.verify_otp, name='verify-otp'),
     path('login/', views.login_user, name='login'),
     path('programs/', views.get_programs, name='programs'),
+    path('me/', views.get_current_user, name='current-user'),
+    path('upload-profile-picture/', views.upload_profile_picture, name='upload-profile-picture'),
 ]

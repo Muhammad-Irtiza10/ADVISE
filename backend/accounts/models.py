@@ -24,6 +24,9 @@ class User(AbstractUser):
         blank=True  # Optional for admins
     )
     
+    # Profile picture
+    profile_picture = models.ImageField(upload_to='profile_pictures/', blank=True, null=True)
+    
     # Email verification
     is_email_verified = models.BooleanField(default=False)
     email_verification_code = models.CharField(max_length=6, blank=True, null=True)

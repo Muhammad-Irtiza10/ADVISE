@@ -253,6 +253,147 @@ def get_transcript_json(request):
         )
 
 
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_gpa_calculator_data(request):
+    """
+    Get GPA calculator data from transcript.
+    
+    Returns:
+    - current_cgpa: Calculated from completed courses with letter grades
+    - earned_credits: Total credits from completed courses
+    - in_progress_courses: List of in-progress courses with details
+    """
+    
+    try:
+        transcript = Transcript.objects.get(user=request.user)
+        
+        # Get or regenerate course JSON
+        if not transcript.course_json:
+            transcript.course_json = transcript.generate_course_json()
+            transcript.save()
+        
+        course_json = transcript.course_json
+        rows = course_json.get('rows', [])
+        
+        # Grade point mapping (same as frontend)
+        GRADE_POINTS = {
+            'A': 4.0, 'A-': 3.7,
+            'B+': 3.3, 'B': 3.0, 'B-': 2.7,
+            'C+': 2.3, 'C': 2.0, 'C-': 1.7,
+            'D+': 1.3, 'D': 1.0,
+            'F': 0.0
+        }
+        
+        # Helper to compare terms (e.g., SPRING 2026 > FALL 2024)
+        def term_sort_key(term):
+            if not term or not isinstance(term, str):
+                return (0, 0)
+            term = term.upper()
+            parts = term.split()
+            if len(parts) != 2:
+                return (0, 0)
+            sem, year_str = parts
+            try:
+                year = int(year_str)
+            except ValueError:
+                return (0, 0)
+            sem_order = {"WINTER": 0, "SPRING": 1, "SUMMER": 2, "FALL": 3}
+            return (year, sem_order.get(sem, 0))
+        
+        # Group by course code, keep only latest entry by term
+        course_latest = {}
+        for row in rows:
+            code = row.get('course_code')
+            term = row.get('term')
+            if code is None:
+                continue
+            if code not in course_latest:
+                course_latest[code] = row
+            else:
+                prev = course_latest[code]
+                prev_term = prev.get('term')
+                if term_sort_key(term) > term_sort_key(prev_term):
+                    course_latest[code] = row
+        
+        # Calculate GPA and extract in-progress courses
+        total_quality_points = 0.0
+        total_credits = 0.0
+        gpa_credits = 0.0
+        in_progress_courses = []
+        
+        for row in course_latest.values():
+            status_val = str(row.get('status', '')).lower()
+            code = row.get('course_code')
+            credits = row.get('credits')
+            grade = row.get('grade')
+            
+            # Handle in-progress courses
+            if status_val == 'in_progress':
+                # Clean credits: use 3.0 if None or NaN
+                clean_credits = 3.0
+                if credits is not None:
+                    try:
+                        clean_credits = float(credits)
+                    except (ValueError, TypeError):
+                        clean_credits = 3.0
+                
+                in_progress_courses.append({
+                    'course_code': code,
+                    'course_title': str(row.get('course_title', '')),
+                    'credits': clean_credits
+                })
+                continue
+            
+            # Skip if not completed or invalid credits
+            if status_val != 'completed' or credits is None:
+                continue
+            
+            try:
+                credits_val = float(credits)
+            except (ValueError, TypeError):
+                continue
+            
+            # Handle S/U grades (pass/fail - don't count in GPA but add to credits)
+            if grade in ['S', 'U']:
+                total_credits += credits_val
+                continue
+            
+            # Only count letter grades in GPA
+            if grade not in GRADE_POINTS:
+                continue
+            
+            # Calculate quality points
+            qp = row.get('quality_points')
+            if qp is None:
+                qp = credits_val * GRADE_POINTS[grade]
+            else:
+                try:
+                    qp = float(qp)
+                except (ValueError, TypeError):
+                    qp = credits_val * GRADE_POINTS[grade]
+            
+            total_quality_points += qp
+            total_credits += credits_val
+            gpa_credits += credits_val
+        
+        # Calculate CGPA
+        current_cgpa = round(total_quality_points / gpa_credits, 4) if gpa_credits > 0 else 0.0
+        
+        return Response({
+            'current_cgpa': current_cgpa,
+            'earned_credits': total_credits,
+            'in_progress_courses': in_progress_courses
+        })
+    
+    except Transcript.DoesNotExist:
+        return Response({
+            'current_cgpa': 0.0,
+            'earned_credits': 0.0,
+            'in_progress_courses': []
+        })
+
+
 @api_view(['DELETE'])
 @permission_classes([IsAuthenticated])
 def delete_transcript(request):

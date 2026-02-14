@@ -9,10 +9,13 @@ import {
   Users, 
   MessageCircle,
   LogOut,
-  ChevronLeft
+  ChevronLeft,
+  BookOpen,
+  CalendarCheck,
+  Calculator
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 const navItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
@@ -20,6 +23,9 @@ const navItems = [
   { icon: FileText, label: "Transcript", path: "/dashboard/transcript" },
   { icon: GitBranch, label: "Course Flow", path: "/dashboard/course-flow" },
   { icon: Calendar, label: "Graduation Timeline", path: "/dashboard/timeline" },
+  { icon: BookOpen, label: "Seat Availability", path: "/dashboard/seat-availability" },
+  { icon: CalendarCheck, label: "My Schedules", path: "/dashboard/schedule-results" },
+  { icon: Calculator, label: "GPA Calculator", path: "/dashboard/gpa-calculator" },
   { icon: Users, label: "Tutor Services", path: "/dashboard/tutors" },
   { icon: MessageCircle, label: "AI Assistant", path: "/dashboard/assistant" },
 ];
@@ -27,6 +33,65 @@ const navItems = [
 const Sidebar = () => {
   const navigate = useNavigate();
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [studentName, setStudentName] = useState("Student");
+  const [studentProgram, setStudentProgram] = useState("");
+  const [studentInitials, setStudentInitials] = useState("ST");
+  const [profilePicture, setProfilePicture] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchUserData = async () => {
+      try {
+        const token = localStorage.getItem("access_token");
+        if (!token) return;
+
+        // Fetch user data for profile picture
+        const userResponse = await fetch("http://localhost:8000/api/auth/me/", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (userResponse.ok) {
+          const userData = await userResponse.json();
+          if (userData.profile_picture) {
+            setProfilePicture(userData.profile_picture);
+          }
+        }
+
+        // Fetch transcript data for name and program
+        const response = await fetch("http://localhost:8000/api/transcript/json/", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          if (data.meta) {
+            // Set student name
+            if (data.meta.name) {
+              setStudentName(data.meta.name);
+              // Generate initials from name
+              const nameParts = data.meta.name.trim().split(' ');
+              const initials = nameParts
+                .map((part: string) => part.charAt(0).toUpperCase())
+                .slice(0, 2)
+                .join('');
+              setStudentInitials(initials || 'ST');
+            }
+            // Set program - extract last two words
+            if (data.meta.program) {
+              const programWords = data.meta.program.trim().split(' ');
+              const shortProgram = programWords.length >= 2 
+                ? programWords.slice(-2).join(' ')
+                : data.meta.program;
+              setStudentProgram(shortProgram);
+            }
+          }
+        }
+      } catch (error) {
+        console.error("Error fetching user data:", error);
+      }
+    };
+
+    fetchUserData();
+  }, []);
 
   return (
     <aside 
@@ -96,13 +161,21 @@ const Sidebar = () => {
           "flex items-center gap-3 p-3 rounded-lg bg-secondary/50",
           isCollapsed && "justify-center"
         )}>
-          <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0">
-            <span className="text-primary font-semibold">JD</span>
+          <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0 overflow-hidden">
+            {profilePicture ? (
+              <img 
+                src={`http://localhost:8000${profilePicture}`}
+                alt="Profile"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <span className="text-primary font-semibold">{studentInitials}</span>
+            )}
           </div>
           {!isCollapsed && (
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-foreground truncate">John Doe</p>
-              <p className="text-xs text-muted-foreground truncate">Computer Engineering</p>
+              <p className="text-sm font-medium text-foreground truncate">{studentName}</p>
+              <p className="text-xs text-muted-foreground truncate">{studentProgram || "Program not set"}</p>
             </div>
           )}
         </div>
