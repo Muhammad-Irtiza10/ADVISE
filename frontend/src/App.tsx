@@ -15,6 +15,7 @@ import TutorServices from "./pages/TutorServices";
 import AIAssistant from "./pages/AIAssistant";
 import SeatAvailability from "./pages/SeatAvailability";
 import ScheduleResults from "./pages/ScheduleResults";
+import GPACalculator from "./pages/GPACalculator";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -38,6 +39,7 @@ const App = () => (
               <Route path="assistant" element={<AIAssistant />} />
               <Route path="seat-availability" element={<SeatAvailability />} />
               <Route path="schedule-results" element={<ScheduleResults />} />
+              <Route path="gpa-calculator" element={<GPACalculator />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

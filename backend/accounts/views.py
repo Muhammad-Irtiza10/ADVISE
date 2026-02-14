@@ -122,3 +122,28 @@ def get_programs(request):
     programs = Program.objects.all()
     serializer = ProgramSerializer(programs, many=True)
     return Response(serializer.data)
+
+@api_view(['GET'])
+def get_current_user(request):
+    """Get current authenticated user's information"""
+    serializer = UserSerializer(request.user)
+    return Response(serializer.data)
+
+@api_view(['POST'])
+def upload_profile_picture(request):
+    """Upload or update user's profile picture"""
+    if 'profile_picture' not in request.FILES:
+        return Response(
+            {'message': 'No profile picture provided'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    user = request.user
+    user.profile_picture = request.FILES['profile_picture']
+    user.save()
+    
+    serializer = UserSerializer(user)
+    return Response(
+        {'message': 'Profile picture uploaded successfully', 'user': serializer.data},
+        status=status.HTTP_200_OK
+    )
