@@ -9,9 +9,183 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from django.core.serializers import serialize
+from django.db.models import Q
 from .models import Course, CoursePrerequisite, CourseCorequisite
 from transcript.models import Transcript
 import json
+import re
+from typing import Dict, Tuple, Optional, List
+
+
+def parse_term(term_str: str) -> Tuple[Optional[str], Optional[int]]:
+    """
+    Parse term string like 'Fall 2022' into (season, year).
+    Returns (None, None) if parsing fails.
+    """
+    if not term_str:
+        return (None, None)
+    
+    term_str = term_str.strip().lower()
+    
+    # Extract year (4 digit number)
+    year_match = re.search(r'\b(20\d{2})\b', term_str)
+    year = int(year_match.group(1)) if year_match else None
+    
+    # Extract season
+    season = None
+    if 'fall' in term_str:
+        season = 'Fall'
+    elif 'spring' in term_str:
+        season = 'Spring'
+    elif 'summer' in term_str:
+        season = 'Summer'
+    
+    return (season, year)
+
+
+def calculate_year_semester_from_terms(term_mapping: Dict[str, str]) -> Dict[str, Tuple[str, str]]:
+    """
+    Calculate academic year and semester (Y1/Y2/etc, S1/S2/S3) based on term strings.
+    
+    Logic:
+    1. Sort all unique terms chronologically
+    2. Count semesters sequentially: 1st = S1, 2nd = S2, 3rd = S3
+    3. After 2 consecutive semesters, check if there's a 3rd
+    4. If no 3rd semester, start new academic year
+    5. After 3 semesters, always start new academic year
+    
+    Examples:
+    - Spring 2024, Summer 2024, Fall 2024 → Y1 S1, Y1 S2, Y1 S3
+    - Fall 2023, Spring 2024, Summer 2024 → Y1 S1, Y1 S2, Y1 S3
+    - Spring 2024, Fall 2024, Spring 2025 → Y1 S1, Y1 S2, Y2 S1
+    - Fall 2023, Spring 2024, Fall 2024 → Y1 S1, Y1 S2, Y2 S1
+    
+    Returns: { "CSCI 104": ("Y1", "S1"), ... }
+    """
+    if not term_mapping:
+        return {}
+    
+    # Parse all terms and group by unique term strings
+    unique_terms = {}  # term_string -> list of courses
+    
+    for code, term_str in term_mapping.items():
+        semester, year = parse_term(term_str)
+        if semester and year:
+            # Create a sortable key for TRUE chronological ordering based on calendar months
+            # Spring (Jan-May) happens early in the calendar year → 0.2
+            # Summer (Jun-Aug) happens mid calendar year → 0.5
+            # Fall (Sept-Dec) happens late in the calendar year → 0.7
+            # This gives: Fall 2022 (2022.7) < Spring 2023 (2023.2) < Summer 2023 (2023.5) < Fall 2023 (2023.7)
+            if semester == "Spring":
+                sort_key = year + 0.2  # Early in calendar year
+            elif semester == "Summer":
+                sort_key = year + 0.5  # Middle of calendar year
+            else:  # Fall
+                sort_key = year + 0.7  # Late in calendar year
+            
+            if term_str not in unique_terms:
+                unique_terms[term_str] = {
+                    "courses": [],
+                    "semester": semester,
+                    "year": year,
+                    "sort_key": sort_key
+                }
+            unique_terms[term_str]["courses"].append(code)
+    
+    if not unique_terms:
+        return {}
+    
+    # Sort unique terms chronologically
+    sorted_terms = sorted(unique_terms.items(), key=lambda x: x[1]["sort_key"])
+    
+    # Assign academic year/semester based on sequential counting
+    year_sem_mapping = {}
+    current_academic_year = 1
+    semester_in_year = 1
+    
+    for i, (term_str, term_info) in enumerate(sorted_terms):
+        # Assign current position
+        current_semester = f"S{semester_in_year}"
+        
+        # Assign to all courses in this term
+        for course_code in term_info["courses"]:
+            year_sem_mapping[course_code] = (f"Y{current_academic_year}", current_semester)
+        
+        # Determine next semester position
+        if semester_in_year == 3:
+            # Completed 3 semesters, start new academic year
+            current_academic_year += 1
+            semester_in_year = 1
+        elif semester_in_year == 2:
+            # After 2nd semester, check if there's a Summer term coming (3rd semester)
+            if i + 1 < len(sorted_terms):
+                next_term_info = sorted_terms[i + 1][1]
+                next_semester_name = next_term_info["semester"]
+                
+                # Only continue to S3 if next term is actually Summer
+                # Otherwise, start new academic year
+                if next_semester_name == "Summer":
+                    # Continue to S3 (Summer)
+                    semester_in_year = 3
+                else:
+                    # Next term is Fall or Spring, so start new academic year
+                    current_academic_year += 1
+                    semester_in_year = 1
+            else:
+                # No more terms, start new year (though this doesn't matter)
+                current_academic_year += 1
+                semester_in_year = 1
+        else:
+            # After S1, move to S2
+            semester_in_year = 2
+    
+    return year_sem_mapping
+
+
+def process_transcript_with_terms(transcript_data: List[Dict], courses_data: List[Dict] = None) -> Dict[str, Tuple[str, str]]:
+    """
+    Process transcript JSON to calculate year/semester for each course based on term taken.
+    Exactly matches app.py's logic: sequential counting of terms for non-transferred courses.
+    
+    Returns Dict of {course_code: (year, semester)}
+    """
+    if not transcript_data:
+        return {}
+    
+    # Build term mapping and grade mapping from transcript
+    term_mapping = {}
+    grade_mapping = {}
+    transferred_courses = []
+    
+    for row in transcript_data:
+        code = row.get('course_code', '').strip()
+        term = row.get('term', '').strip()
+        grade = (row.get('grade') or '').strip().upper()
+        
+        if code and term:
+            term_mapping[code] = term
+            
+        if code and grade:
+            grade_mapping[code] = grade
+            
+        # Check if this is a transferred course (grade="T")
+        if grade == 'T':
+            transferred_courses.append(row)
+    
+    # Calculate year/semester from terms for non-transferred courses
+    # Filter out transferred courses from term_mapping for initial calculation
+    non_transfer_term_mapping = {
+        code: term for code, term in term_mapping.items()
+        if grade_mapping.get(code, '') != 'T'
+    }
+    
+    # Calculate year/semester for non-transferred courses (just like app.py)
+    year_sem_mapping = calculate_year_semester_from_terms(non_transfer_term_mapping)
+    
+    # Note: We do NOT call adjust_for_transferred_students here (not in app.py)
+    # Transferred courses will be added to mapping in the main API view using schedule positions
+    
+    return year_sem_mapping
 
 
 @api_view(['GET'])
@@ -23,7 +197,12 @@ def get_flowchart_data(request):
     Returns combined data for flowchart visualization:
     - User's transcript courses (completed, in progress) for status
     - Courses from user's specific schedule (based on major + academic year)
-    - Course positioning data from schedule
+    - Course positioning updated based on when student actually took courses (from transcript terms)
+    
+    IMPORTANT: Mimics app.py's merge_status logic:
+    - Adds transferred courses not in schedule to courses list
+    - Overwrites year/semester for non-transferred courses based on term taken
+    - Keeps transferred courses in their schedule positions
     """
     try:
         # Get user's major
@@ -65,14 +244,9 @@ def get_flowchart_data(request):
         except Transcript.DoesNotExist:
             transcript_data = []
         
-        # Get courses that have year/semester data (from schedule parsing)
-        # Only courses with positioning data belong to this schedule
+        # Get courses from schedule: both normal courses AND placeholder courses
         courses = Course.objects.filter(
-            year__isnull=False,
-            semester__isnull=False
-        ).exclude(
-            year='',
-            semester=''
+            Q(year__isnull=False, semester__isnull=False) & ~Q(year='', semester='')
         ).prefetch_related('prerequisites', 'corequisites_from')
         
         courses_data = []
@@ -100,11 +274,208 @@ def get_flowchart_data(request):
                 'corequisites': corequisites
             })
         
+        # ========== APPLY app.py's merge_status LOGIC ========== #
+        # Extract status_mapping, grade_mapping, term_mapping, transferred_courses from transcript
+        status_mapping = {}
+        grade_mapping = {}
+        term_mapping = {}
+        transferred_courses = []
+        
+        for row in transcript_data:
+            code = row.get('course_code', '').strip()
+            if not code:
+                continue
+                
+            status = row.get('status', '').strip().lower()
+            grade = (row.get('grade') or '').strip().upper()
+            term = (row.get('term') or '').strip()
+            
+            # Build mappings
+            if status:
+                status_mapping[code] = status
+            if grade:
+                grade_mapping[code] = grade
+            if term:
+                term_mapping[code] = term
+            
+            # Track transferred courses (grade="T")
+            if grade == 'T':
+                transferred_courses.append({
+                    'code': code,
+                    'title': row.get('course_title', ''),
+                    'credits': row.get('credits'),
+                    'status': status or 'completed',
+                    'grade': 'T',
+                    'term': term,
+                    'is_transferred': True
+                })
+        
+        # Calculate year/semester from terms (non-transferred only)
+        year_sem_mapping = {}
+        if term_mapping:
+            # Filter out transferred courses
+            filtered_term_mapping = {
+                code: term for code, term in term_mapping.items()
+                if grade_mapping.get(code, '') != 'T'
+            }
+            
+            if filtered_term_mapping:
+                year_sem_mapping = calculate_year_semester_from_terms(filtered_term_mapping)
+            
+            # Add transferred courses to mapping using their SCHEDULE positions
+            for c in courses_data:
+                code = c.get('code', '')
+                grade = grade_mapping.get(code, '')
+                
+                if grade == 'T' and code and c.get('year') and c.get('semester'):
+                    year_sem_mapping[code] = (c['year'], c['semester'])
+        
+        # Add transferred courses NOT in schedule to courses_data (like app.py line 883-895)
+        if transferred_courses:
+            existing_codes = {c['code'] for c in courses_data}
+            for tc in transferred_courses:
+                if tc['code'] not in existing_codes:
+                    # Add with Y1 S1 default position
+                    courses_data.append({
+                        'code': tc['code'],
+                        'title': tc['title'],
+                        'credits': tc.get('credits'),
+                        'year': 'Y1',
+                        'semester': 'S1',
+                        'status': tc['status'],
+                        'grade': tc['grade'],
+                        'prerequisites': [],
+                        'corequisites': []
+                    })
+        
+        # Update each course with status, grade, and OVERWRITE year/semester (like app.py line 897-999)
+        for c in courses_data:
+            course_code = c['code']
+            
+            # Check for status (with OR logic like app.py line 900-920)
+            s = status_mapping.get(course_code)
+            
+            # If no direct match, check if the code contains " or " or " OR " (e.g., "ARAB 101 OR ARAB 110")
+            if not s and (" or " in course_code.lower() or " OR " in course_code):
+                # Split by "or" or "OR" and check each alternative
+                alternatives = re.split(r'\s+or\s+', course_code, flags=re.IGNORECASE)
+                alternatives = [alt.strip().upper() for alt in alternatives]
+                
+                for alt in alternatives:
+                    if alt in status_mapping:
+                        # Student took one of the alternatives
+                        s = status_mapping[alt]
+                        # Update title to show which one was taken
+                        note = f" (taken as {alt})"
+                        if note not in c.get('title', ''):
+                            c['title'] = c.get('title', '') + note
+                        break
+            
+            if s:
+                c['status'] = s
+            
+            # Check for grade (with OR logic)
+            grade = grade_mapping.get(course_code)
+            
+            if not grade and (" or " in course_code.lower() or " OR " in course_code):
+                alternatives = re.split(r'\s+or\s+', course_code, flags=re.IGNORECASE)
+                alternatives = [alt.strip().upper() for alt in alternatives]
+                
+                for alt in alternatives:
+                    if alt in grade_mapping:
+                        grade = grade_mapping[alt]
+                        break
+            
+            if grade:
+                c['grade'] = grade
+            
+            # CRITICAL: Update year/semester for NON-transferred courses from term calculation
+            current_grade = grade_mapping.get(course_code, '')
+            
+            # Also check OR alternatives for transferred status
+            if not current_grade and (" or " in course_code.lower() or " OR " in course_code):
+                alternatives = re.split(r'\s+or\s+', course_code, flags=re.IGNORECASE)
+                alternatives = [alt.strip().upper() for alt in alternatives]
+                
+                for alt in alternatives:
+                    if alt in grade_mapping:
+                        current_grade = grade_mapping[alt]
+                        break
+            
+            is_transferred = (current_grade == 'T')
+            
+            # For non-transferred courses, check year_sem_mapping (also check OR alternatives)
+            if not is_transferred and year_sem_mapping:
+                year_sem = year_sem_mapping.get(course_code)
+                
+                # If no direct match, check OR alternatives
+                if not year_sem and (" or " in course_code.lower() or " OR " in course_code):
+                    alternatives = re.split(r'\s+or\s+', course_code, flags=re.IGNORECASE)
+                    alternatives = [alt.strip().upper() for alt in alternatives]
+                    
+                    for alt in alternatives:
+                        if alt in year_sem_mapping:
+                            year_sem = year_sem_mapping[alt]
+                            break
+                
+                if year_sem:
+                    # OVERWRITE schedule position with actual term-based position
+                    year, semester = year_sem
+                    c['year'] = year
+                    c['semester'] = semester
+            # Transferred courses keep their schedule year/semester (no update)
+        
+        # Add calculated year/semester to transcript rows for frontend reference
+        for row in transcript_data:
+            code = row.get('course_code', '').strip()
+            if code in year_sem_mapping:
+                calc_year, calc_sem = year_sem_mapping[code]
+                row['calculated_year'] = calc_year
+                row['calculated_semester'] = calc_sem
+        
+        # Load saved course mappings from transcript model
+        saved_mappings = {}
+        if transcript:
+            saved_mappings = transcript.course_mappings or {}
+        
         return Response({
             'transcript': transcript_data,
-            'courses': courses_data,
+            'courses': courses_data,  # Now includes transferred courses and updated positions!
             'academic_year': academic_year,
-            'major': major
+            'major': major,
+            'course_mappings': saved_mappings  # Return saved mappings to frontend
+        })
+    
+    except Exception as e:
+        return Response(
+            {'error': str(e)},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def save_course_mappings(request):
+    """
+    POST /api/flowchart/mappings/
+    
+    Saves course mappings (placeholder -> transcript course) to database.
+    Request body: {"mappings": {"placeholder_id": "COURSE CODE", ...}}
+    """
+    try:
+        mappings = request.data.get('mappings', {})
+        
+        # Get or create transcript for user
+        transcript, created = Transcript.objects.get_or_create(user=request.user)
+        
+        # Save mappings to transcript
+        transcript.course_mappings = mappings
+        transcript.save()
+        
+        return Response({
+            'success': True,
+            'message': 'Course mappings saved successfully',
+            'mappings': mappings
         })
     
     except Exception as e:

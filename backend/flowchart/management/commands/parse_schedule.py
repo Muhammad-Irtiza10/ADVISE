@@ -27,9 +27,18 @@ def as_float(x: str) -> Optional[float]:
     x = (x or "").strip()
     if not x:
         return None
+    
+    # Remove any non-numeric characters except decimal point
+    # This handles cases like "1 CR" or "3 credits" 
+    x_clean = re.sub(r'[^\d.]', '', x)
+    
+    if not x_clean:
+        return None
+    
     try:
-        return float(x)
+        return float(x_clean)
     except Exception:
+        # Try to extract first number found
         m = re.search(r"\d+(?:\.\d+)?", x)
         return float(m.group()) if m else None
 
@@ -136,7 +145,14 @@ def read_docx_tables(file_bytes: bytes) -> List[Dict]:
                 
                 code = norm_code(cells[a])
                 title = cells[b].strip() if b < len(cells) else ""
-                credits = as_float(cells[c]) if c < len(cells) else None
+                
+                # Parse credits more carefully
+                credits_str = cells[c].strip() if c < len(cells) else ""
+                credits = as_float(credits_str)
+                
+                # Only default to 3 if credits is None (not if it's 0, 1, or 2)
+                if credits is None:
+                    credits = 3
                 
                 # Include rows that have either a code or a title with credits
                 if not code and not title:
@@ -147,7 +163,7 @@ def read_docx_tables(file_bytes: bytes) -> List[Dict]:
                 return {
                     "code": code,
                     "title": title,
-                    "credits": credits or 3,  # Default to 3 credits
+                    "credits": int(credits),  # Convert to int after defaulting
                     "year": year_val,
                     "semester": sem_val,
                 }
@@ -214,41 +230,52 @@ class Command(BaseCommand):
         
         for course_data in courses:
             code = course_data['code']
+            title = course_data['title']
+            year = course_data['year']
+            semester = course_data['semester']
+            credits = int(course_data['credits'])
+            
+            # For ALL courses (including duplicates like "GEN ED"), 
+            # use code + title + year + semester as unique identifier
             if not code:
-                continue
+                code = ''  # Empty string for placeholders
             
-            # Get or create the course
-            course, created = Course.objects.get_or_create(
-                code=code,
-                defaults={
-                    'title': course_data['title'],
-                    'credits': int(course_data['credits']),
-                    'year': course_data['year'],
-                    'semester': course_data['semester'],
-                }
-            )
-            
-            if created:
-                created_count += 1
-                self.stdout.write(
-                    self.style.SUCCESS(f'  ✓ Created: {code} ({course_data["year"]}/{course_data["semester"]})')
+            # Check if this exact course already exists
+            try:
+                course = Course.objects.get(
+                    code=code,
+                    title=title,
+                    year=year,
+                    semester=semester
                 )
-            else:
-                # Update year/semester
-                course.year = course_data['year']
-                course.semester = course_data['semester']
-                
-                # Update title and credits if empty
-                if not course.title:
-                    course.title = course_data['title']
-                if not course.credits:
-                    course.credits = int(course_data['credits'])
-                
-                course.save()
+                # Course exists, no need to update
                 updated_count += 1
-                self.stdout.write(
-                    f'  → Updated: {code} ({course_data["year"]}/{course_data["semester"]})'
+                if code:
+                    self.stdout.write(
+                        f'  → Found: {code} - {title} ({year}/{semester})'
+                    )
+                else:
+                    self.stdout.write(
+                        f'  → Found placeholder: {title} ({year}/{semester})'
+                    )
+            except Course.DoesNotExist:
+                # Create new course
+                course = Course.objects.create(
+                    code=code,
+                    title=title,
+                    credits=credits,
+                    year=year,
+                    semester=semester,
                 )
+                created_count += 1
+                if code:
+                    self.stdout.write(
+                        self.style.SUCCESS(f'  ✓ Created: {code} - {title} ({year}/{semester})')
+                    )
+                else:
+                    self.stdout.write(
+                        self.style.SUCCESS(f'  ✓ Created placeholder: {title} ({year}/{semester})')
+                    )
         
         self.stdout.write(self.style.SUCCESS(
             f'\n✅ Done! Created: {created_count}, Updated: {updated_count}'

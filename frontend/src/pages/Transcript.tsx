@@ -15,9 +15,19 @@ interface Course {
   credits: number;
   grade: string;
   quality_points: number | null;
-  status: "completed" | "in_progress" | "failed" | "withdrawn";
+  status: "completed" | "in_progress" | "failed" | "withdrawn" | "pending";
   term: string;
   r_flag: string;
+}
+
+interface FlowchartCourse {
+  code: string;
+  title: string;
+  credits: number;
+  year: string;
+  semester: string;
+  status?: string;
+  grade?: string;
 }
 
 interface TranscriptData {
@@ -49,6 +59,7 @@ const Transcript = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [filterStatus, setFilterStatus] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<TranscriptData | null>(null);
+  const [flowchartData, setFlowchartData] = useState<FlowchartCourse[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,6 +67,7 @@ const Transcript = () => {
 
   useEffect(() => {
     fetchTranscript();
+    fetchFlowchartData();
   }, []);
 
   const fetchTranscript = async () => {
@@ -81,6 +93,25 @@ const Transcript = () => {
       }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchFlowchartData = async () => {
+    try {
+      const token = localStorage.getItem("access_token");
+      const response = await axios.get(`${API_BASE_URL}/flowchart/`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      
+      // Extract courses with status
+      if (response.data && response.data.courses) {
+        setFlowchartData(response.data.courses);
+      }
+    } catch (err: any) {
+      console.error("Error fetching flowchart data:", err);
+      // Don't show error, just log it
     }
   };
 
@@ -123,6 +154,7 @@ const Transcript = () => {
 
       setTranscript(response.data.data);
       setSuccessMessage(`Transcript uploaded successfully! ${response.data.data.courses.length} courses loaded.`);
+      fetchFlowchartData(); // Refresh flowchart data to update pending courses
       console.log("Upload successful:", response.data.message);
       console.log("Rules applied:", response.data.rules_applied);
     } catch (err: any) {
@@ -168,7 +200,26 @@ const Transcript = () => {
   };
 
   const courses = transcript?.courses || [];
-  const filteredCourses = courses.filter((course) => {
+  
+  // Extract pending courses from flowchart data
+  const pendingCourses: Course[] = flowchartData
+    .filter(fc => fc.status === "pending")
+    .map((fc, index) => ({
+      id: -(index + 1), // Negative ID to distinguish from transcript courses
+      course_code: fc.code,
+      course_title: fc.title,
+      credits: fc.credits || 0,
+      grade: "",
+      quality_points: null,
+      status: "pending" as const,
+      term: `${fc.year} ${fc.semester}`,
+      r_flag: ""
+    }));
+  
+  // Combine transcript courses with pending courses
+  const allCourses = [...courses, ...pendingCourses];
+  
+  const filteredCourses = allCourses.filter((course) => {
     const matchesSearch = 
       course.course_code.toLowerCase().includes(searchTerm.toLowerCase()) ||
       course.course_title.toLowerCase().includes(searchTerm.toLowerCase());
@@ -208,6 +259,8 @@ const Transcript = () => {
         return "Failed";
       case "withdrawn":
         return "Withdrawn";
+      case "pending":
+        return "Pending";
       default:
         return status;
     }
@@ -227,11 +280,11 @@ const Transcript = () => {
     return match ? match[0] : "—";
   };
 
-  const stats = transcript?.stats || {
-    completed: 0,
-    in_progress: 0,
-    pending: 0,
-    credits_earned: 0,
+  const stats = {
+    completed: transcript?.stats?.completed || 0,
+    in_progress: transcript?.stats?.in_progress || 0,
+    pending: pendingCourses.length, // Dynamic count from flowchart
+    credits_earned: transcript?.stats?.credits_earned || 0,
   };
 
   return (

@@ -42,6 +42,10 @@ class Transcript(models.Model):
     # JSON representation for other tabs to use
     course_json = models.JSONField(default=dict, blank=True, null=True)
     
+    # Course mappings: maps placeholder course IDs to transcript course codes
+    # Example: {"Free Elective 1": "CSCI 350", "GEN Ed": "ARAB 101"}
+    course_mappings = models.JSONField(default=dict, blank=True, null=True)
+    
     class Meta:
         ordering = ['-updated_at']
     
