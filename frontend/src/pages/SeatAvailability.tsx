@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useScheduleState } from "@/contexts/ScheduleContext";
 import { Section, ScheduleOption } from "@/types/course";
@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { Search, Download, Plus, X, ChevronDown, ChevronUp, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, Download, Plus, X, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Bell, BellOff } from "lucide-react";
 import { TERMS, parseTimeSlots, getDayPattern, generateSchedules, detectCourseConflicts } from "@/services/scheduleService";
 import { useToast } from "@/hooks/use-toast";
 
@@ -32,6 +32,8 @@ export default function SeatAvailability() {
   const [generating, setGenerating] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 30;
+  const hasFetchedOnMount = useRef(false);
+  const [watchlist, setWatchlist] = useState<Set<string>>(new Set());
 
   const filtered = useMemo(() => {
     let result = sections;
@@ -60,6 +62,116 @@ export default function SeatAvailability() {
   useEffect(() => {
     setCurrentPage(1);
   }, [search, sections]);
+
+  // Auto-fetch courses on mount with Spring 2026 as default
+  useEffect(() => {
+    if (!hasFetchedOnMount.current) {
+      hasFetchedOnMount.current = true;
+      fetchCourses();
+    }
+  }, [fetchCourses]);
+
+  // Load watchlist from backend
+  useEffect(() => {
+    const loadWatchlist = async () => {
+      try {
+        const token = localStorage.getItem("access_token");
+        if (!token) return;
+
+        const response = await fetch(
+          `http://localhost:8000/api/flowchart/watchlist/?term=${selectedTerm}`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          }
+        );
+
+        if (response.ok) {
+          const data = await response.json();
+          const watchedKeys = new Set(data.map((item: any) => item.section_key));
+          setWatchlist(watchedKeys);
+        }
+      } catch (error) {
+        console.error("Error loading watchlist:", error);
+      }
+    };
+
+    if (selectedTerm) {
+      loadWatchlist();
+    }
+  }, [selectedTerm]);
+
+  // Handle watchlist toggle
+  const toggleWatchlist = async (section: Section) => {
+    const token = localStorage.getItem("access_token");
+    if (!token) {
+      toast({
+        title: "Authentication required",
+        description: "Please log in to use the watchlist feature.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const isWatched = watchlist.has(section.section_key);
+
+    try {
+      if (isWatched) {
+        // Remove from watchlist
+        const response = await fetch(
+          `http://localhost:8000/api/flowchart/watchlist/remove/${encodeURIComponent(section.section_key)}/`,
+          {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${token}` },
+          }
+        );
+
+        if (response.ok) {
+          setWatchlist((prev) => {
+            const next = new Set(prev);
+            next.delete(section.section_key);
+            return next;
+          });
+          toast({
+            title: "Removed from watchlist",
+            description: `${section.course_code} removed. You won't be notified.`,
+          });
+        }
+      } else {
+        // Add to watchlist
+        const response = await fetch(
+          "http://localhost:8000/api/flowchart/watchlist/add/",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              term: selectedTerm,
+              course_code: section.course_code,
+              section_number: section.section_number,
+              section_key: section.section_key,
+            }),
+          }
+        );
+
+        if (response.ok) {
+          setWatchlist((prev) => new Set(prev).add(section.section_key));
+          toast({
+            title: "Added to watchlist",
+            description: `You'll be notified when a seat opens in ${section.course_code}.`,
+          });
+        }
+      }
+    } catch (error) {
+      console.error("Error toggling watchlist:", error);
+      toast({
+        title: "Error",
+        description: "Failed to update watchlist. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
 
   const getPageNumbers = () => {
     const pages: (number | string)[] = [];
@@ -264,6 +376,7 @@ export default function SeatAvailability() {
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground">Instructor</th>
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground">Days/Times</th>
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground">Action</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Watch</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -301,6 +414,28 @@ export default function SeatAvailability() {
                         >
                           <Plus className="h-4 w-4 mr-1" /> Add
                         </Button>
+                      </td>
+                      <td className="px-4 py-3">
+                        {section.is_full ? (
+                          <Button
+                            size="sm"
+                            variant={watchlist.has(section.section_key) ? "secondary" : "ghost"}
+                            onClick={() => toggleWatchlist(section)}
+                            className="h-7 text-xs"
+                          >
+                            {watchlist.has(section.section_key) ? (
+                              <>
+                                <BellOff className="h-3 w-3 mr-1" /> Watching
+                              </>
+                            ) : (
+                              <>
+                                <Bell className="h-3 w-3 mr-1" /> Notify Me
+                              </>
+                            )}
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
                       </td>
                     </tr>
                   ))}
