@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.contrib import messages
 from .models import Schedule, Course, CoursePrerequisite, CourseCorequisite
 
 
@@ -8,6 +9,64 @@ class ScheduleAdmin(admin.ModelAdmin):
     list_filter = ['major', 'academic_year']
     search_fields = ['academic_year']
     ordering = ['-academic_year', 'major']
+    
+    def save_model(self, request, obj, form, change):
+        """Override save to automatically parse schedule after upload."""
+        # Save the schedule object first
+        super().save_model(request, obj, form, change)
+        
+        # If a new file was uploaded or this is a new schedule, auto-parse it
+        if 'docx_file' in form.changed_data or not change:
+            try:
+                # Import the parsing function
+                from flowchart.management.commands.parse_schedule import read_docx_tables
+                
+                # Read the uploaded file
+                with open(obj.docx_file.path, 'rb') as f:
+                    file_bytes = f.read()
+                
+                # Parse the tables
+                courses = read_docx_tables(file_bytes)
+                
+                if not courses:
+                    messages.warning(request, f'No courses found in the schedule file.')
+                    return
+                
+                # Update or create Course records
+                created_count = 0
+                updated_count = 0
+                
+                for course_data in courses:
+                    code = course_data['code'] or ''
+                    title = course_data['title']
+                    year = course_data['year']
+                    semester = course_data['semester']
+                    credits = int(course_data['credits'])
+                    
+                    # Check if this exact course already exists
+                    course, created = Course.objects.get_or_create(
+                        code=code,
+                        title=title,
+                        year=year,
+                        semester=semester,
+                        defaults={'credits': credits}
+                    )
+                    
+                    if created:
+                        created_count += 1
+                    else:
+                        updated_count += 1
+                
+                messages.success(
+                    request,
+                    f'✅ Schedule parsed successfully! Created: {created_count} courses, Found existing: {updated_count} courses'
+                )
+                
+            except Exception as e:
+                messages.error(
+                    request,
+                    f'❌ Error parsing schedule: {str(e)}'
+                )
 
 
 @admin.register(Course)

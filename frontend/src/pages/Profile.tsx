@@ -35,6 +35,7 @@ const Profile = () => {
   });
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
+  const [predictedGraduation, setPredictedGraduation] = useState<string>("To be determined");
 
   useEffect(() => {
     const fetchStudentData = async () => {
@@ -60,6 +61,11 @@ const Profile = () => {
           headers: { Authorization: `Bearer ${token}` },
         });
 
+        // Fetch graduation prediction
+        const graduationResponse = await fetch("http://localhost:8000/api/graduation/semester-timeline/", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
         let userData = null;
         if (userResponse.ok) {
           userData = await userResponse.json();
@@ -68,6 +74,7 @@ const Profile = () => {
         if (transcriptResponse.ok) {
           const transcriptData = await transcriptResponse.json();
           const gpaData = gpaResponse.ok ? await gpaResponse.json() : null;
+          const graduationData = graduationResponse.ok ? await graduationResponse.json() : null;
 
           const meta = transcriptData.meta || {};
           const stats = transcriptData.stats || {};
@@ -92,6 +99,11 @@ const Profile = () => {
             creditsRequired: 127,
             profilePicture: userData?.profile_picture || null,
           });
+
+          // Set predicted graduation from API
+          if (graduationData?.graduation_prediction?.predicted_graduation) {
+            setPredictedGraduation(graduationData.graduation_prediction.predicted_graduation);
+          }
         }
       } catch (error) {
         console.error("Error fetching student data:", error);
@@ -210,11 +222,14 @@ const Profile = () => {
     return `${gradSemester} ${gradYear} (Estimated)`;
   };
 
-  const expectedGraduation = calculateExpectedGraduation(
-    studentInfo.admittedTerm,
-    studentInfo.creditsEarned,
-    studentInfo.creditsRequired
-  );
+  // Use API data for expected graduation if available, fall back to calculation
+  const expectedGraduation = predictedGraduation !== "To be determined" 
+    ? predictedGraduation 
+    : calculateExpectedGraduation(
+        studentInfo.admittedTerm,
+        studentInfo.creditsEarned,
+        studentInfo.creditsRequired
+      );
 
   if (isLoading) {
     return (

@@ -24,6 +24,7 @@ urlpatterns = [
     path('api/auth/', include('accounts.urls')),
     path('api/transcript/', include('transcript.urls')),
     path('api/flowchart/', include('flowchart.urls')),
+    path('api/graduation/', include('graduation.urls')),
 ]
 
 # Serve media files in development
