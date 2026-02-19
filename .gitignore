@@ -6,6 +6,12 @@ env/
 # Node modules
 node_modules/
 
+# Frontend build and cache files
+dist/
+build/
+.vite/
+*.local
+
 # Environment variables (contains sensitive data)
 .env
 *.env
