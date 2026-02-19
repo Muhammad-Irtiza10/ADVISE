@@ -9,47 +9,30 @@ import {
   BookOpen, 
   ArrowRight,
   CheckCircle2,
-  MessageCircle
+  MessageCircle,
+  Loader2
 } from "lucide-react";
+import { useState, useEffect } from "react";
 
-const tutors = [
-  {
-    name: "Dr. Sarah Chen",
-    subject: "Mathematics",
-    rating: 4.9,
-    sessions: 156,
-    availability: "Mon, Wed, Fri",
-    image: "SC",
-    specialty: ["Calculus", "Linear Algebra", "Statistics"]
-  },
-  {
-    name: "Prof. Michael Rodriguez",
-    subject: "Computer Science",
-    rating: 4.8,
-    sessions: 203,
-    availability: "Tue, Thu",
-    image: "MR",
-    specialty: ["Data Structures", "Algorithms", "Programming"]
-  },
-  {
-    name: "Dr. Emily Watson",
-    subject: "Engineering",
-    rating: 4.9,
-    sessions: 178,
-    availability: "Mon, Tue, Wed",
-    image: "EW",
-    specialty: ["Circuit Analysis", "Digital Logic", "Electronics"]
-  },
-  {
-    name: "Prof. James Kim",
-    subject: "Physics",
-    rating: 4.7,
-    sessions: 142,
-    availability: "Wed, Thu, Fri",
-    image: "JK",
-    specialty: ["Mechanics", "Thermodynamics", "Electromagnetism"]
-  },
-];
+// Tutor app URLs (Render deployment)
+const TUTOR_APP_URL = "https://aurak-tutoring-frontend.onrender.com";
+const TUTOR_API_URL = "https://aurak-tutoring-backend.onrender.com";
+
+interface TutorStats {
+  tutors: number;
+  sessions: number;
+  subjects: number;
+}
+
+interface Tutor {
+  id: number;
+  name: string;
+  email: string;
+  bio: string;
+  avg_rating: string;
+  experience_years: number;
+  avatar_url?: string;
+}
 
 const features = [
   {
@@ -82,6 +65,91 @@ const stats = [
 ];
 
 const TutorServices = () => {
+  const [tutorStats, setTutorStats] = useState<TutorStats | null>(null);
+  const [featuredTutors, setFeaturedTutors] = useState<Tutor[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchTutorData = async () => {
+      try {
+        console.log('Fetching tutor data from:', TUTOR_API_URL);
+        
+        // Fetch stats from tutor app API
+        const statsResponse = await fetch(`${TUTOR_API_URL}/api/catalog/stats/`);
+        console.log('Stats response status:', statsResponse.status);
+        
+        if (statsResponse.ok) {
+          const statsData = await statsResponse.json();
+          console.log('Stats data received:', statsData);
+          setTutorStats(statsData);
+        } else {
+          console.error('Stats fetch failed:', statsResponse.status, statsResponse.statusText);
+        }
+
+        // Fetch featured tutors (top-rated)
+        const tutorsResponse = await fetch(`${TUTOR_API_URL}/api/catalog/tutors/`);
+        console.log('Tutors response status:', tutorsResponse.status);
+        
+        if (tutorsResponse.ok) {
+          const tutorsData = await tutorsResponse.json();
+          console.log('Tutors data received:', tutorsData);
+          
+          // Separate rated and unrated tutors
+          const ratedTutors = tutorsData.filter((t: Tutor) => parseFloat(t.avg_rating) > 0);
+          const unratedTutors = tutorsData.filter((t: Tutor) => parseFloat(t.avg_rating) === 0);
+          
+          // Sort rated tutors by rating descending
+          const sortedRatedTutors = ratedTutors.sort((a: Tutor, b: Tutor) => 
+            parseFloat(b.avg_rating) - parseFloat(a.avg_rating)
+          );
+          
+          // Shuffle unrated tutors randomly
+          const shuffledUnratedTutors = [...unratedTutors].sort(() => Math.random() - 0.5);
+          
+          // Take up to 4: rated first, then random unrated to fill
+          const featuredSelection = [
+            ...sortedRatedTutors,
+            ...shuffledUnratedTutors
+          ].slice(0, 4);
+          
+          setFeaturedTutors(featuredSelection);
+        } else {
+          console.error('Tutors fetch failed:', tutorsResponse.status, tutorsResponse.statusText);
+        }
+      } catch (error) {
+        console.error("Error fetching tutor data:", error);
+        // Keep default empty state
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchTutorData();
+  }, []);
+
+  // Redirect to tutor app login
+  const handleBookSession = () => {
+    window.open(TUTOR_APP_URL, "_blank");
+  };
+
+  // Calculate average rating from tutors
+  const calculateAverageRating = () => {
+    if (featuredTutors.length === 0) return "N/A";
+    const ratings = featuredTutors.map(t => parseFloat(t.avg_rating));
+    const validRatings = ratings.filter(r => r > 0);
+    if (validRatings.length === 0) return "N/A";
+    const avg = validRatings.reduce((sum, r) => sum + r, 0) / validRatings.length;
+    return `${avg.toFixed(1)}/5`;
+  };
+
+  // Display stats with real or fallback data
+  const displayStats = tutorStats ? [
+    { value: `${tutorStats.tutors}+`, label: "Active Tutors" },
+    { value: `${tutorStats.sessions}+`, label: "Sessions Completed" },
+    { value: calculateAverageRating(), label: "Average Rating" },
+    { value: tutorStats.subjects ? `${tutorStats.subjects}+` : "N/A", label: "Subjects Available" },
+  ] : stats;
+
   return (
     <div className="p-8">
       {/* Header */}
@@ -108,13 +176,13 @@ const TutorServices = () => {
                   <Button 
                     variant="gradient" 
                     size="lg"
-                    onClick={() => window.open("#", "_blank")}
+                    onClick={handleBookSession}
                     className="gap-2"
                   >
                     Book a Session
                     <ArrowRight className="w-5 h-5" />
                   </Button>
-                  <Button variant="outline" size="lg">
+                  <Button variant="outline" size="lg" onClick={handleBookSession}>
                     Browse Tutors
                   </Button>
                 </div>
@@ -136,7 +204,7 @@ const TutorServices = () => {
 
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-        {stats.map((stat, index) => (
+        {displayStats.map((stat, index) => (
           <Card key={index} className="glass-card border-border/50 text-center">
             <CardContent className="p-6">
               <p className="text-3xl font-display font-bold gradient-text">{stat.value}</p>
@@ -169,51 +237,58 @@ const TutorServices = () => {
               <Star className="w-5 h-5 text-year-2" />
               Featured Tutors
             </CardTitle>
-            <Button variant="ghost" size="sm" className="text-primary">
+            <Button variant="ghost" size="sm" className="text-primary" onClick={handleBookSession}>
               View All
               <ArrowRight className="w-4 h-4 ml-1" />
             </Button>
           </div>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {tutors.map((tutor, index) => (
-              <div 
-                key={index}
-                className="flex items-start gap-4 p-4 rounded-xl bg-secondary/50 hover:bg-secondary/80 transition-all hover:scale-[1.02] cursor-pointer"
-              >
-                <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-primary/30 to-primary/10 flex items-center justify-center text-primary font-bold text-lg">
-                  {tutor.image}
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <h4 className="font-semibold text-foreground">{tutor.name}</h4>
-                      <p className="text-sm text-muted-foreground">{tutor.subject}</p>
-                    </div>
-                    <div className="flex items-center gap-1 text-year-2">
-                      <Star className="w-4 h-4 fill-current" />
-                      <span className="text-sm font-medium">{tutor.rating}</span>
-                    </div>
+          {isLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+            </div>
+          ) : featuredTutors.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {featuredTutors.map((tutor) => (
+                <div 
+                  key={tutor.id}
+                  className="flex items-start gap-4 p-4 rounded-xl bg-secondary/50 hover:bg-secondary/80 transition-all hover:scale-[1.02] cursor-pointer"
+                  onClick={handleBookSession}
+                >
+                  <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-primary/30 to-primary/10 flex items-center justify-center text-primary font-bold text-lg">
+                    {tutor.name.split(' ').map(n => n[0]).join('').toUpperCase()}
                   </div>
-                  <div className="flex flex-wrap gap-1 mt-2">
-                    {tutor.specialty.map((spec, i) => (
-                      <span key={i} className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary">
-                        {spec}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-4 mt-3 text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      {tutor.availability}
-                    </span>
-                    <span>{tutor.sessions} sessions</span>
+                  <div className="flex-1">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <h4 className="font-semibold text-foreground">{tutor.name}</h4>
+                        <p className="text-sm text-muted-foreground">{tutor.email}</p>
+                      </div>
+                      <div className="flex items-center gap-1 text-year-2">
+                        <Star className="w-4 h-4 fill-current" />
+                        <span className="text-sm font-medium">{parseFloat(tutor.avg_rating).toFixed(1)}</span>
+                      </div>
+                    </div>
+                    <p className="text-sm text-muted-foreground mt-2 line-clamp-2">{tutor.bio}</p>
+                    <div className="flex items-center gap-4 mt-3 text-xs text-muted-foreground">
+                      <span>{tutor.experience_years} years experience</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-8">
+              <Users className="w-12 h-12 text-muted-foreground mx-auto mb-3" />
+              <p className="text-muted-foreground">
+                No featured tutors available. Visit the tutor app to see all tutors.
+              </p>
+              <Button variant="outline" className="mt-4" onClick={handleBookSession}>
+                Go to Tutor App
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -230,7 +305,7 @@ const TutorServices = () => {
           <Button 
             variant="gradient" 
             size="xl"
-            onClick={() => window.open("#", "_blank")}
+            onClick={handleBookSession}
             className="gap-2"
           >
             Schedule Your Session
