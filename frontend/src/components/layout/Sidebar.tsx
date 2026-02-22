@@ -12,7 +12,8 @@ import {
   ChevronLeft,
   BookOpen,
   CalendarCheck,
-  Calculator
+  Calculator,
+  MessageSquare
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState, useEffect } from "react";
@@ -28,6 +29,7 @@ const navItems = [
   { icon: Calculator, label: "GPA Calculator", path: "/dashboard/gpa-calculator" },
   { icon: Users, label: "Tutor Services", path: "/dashboard/tutors" },
   { icon: MessageCircle, label: "AI Assistant", path: "/dashboard/assistant" },
+  { icon: MessageSquare, label: "Feedback", path: "/dashboard/feedback" },
 ];
 
 const Sidebar = () => {

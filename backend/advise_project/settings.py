@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     'transcript',
     'flowchart',
     'graduation',
+    'feedback',
 ]
 
 MIDDLEWARE = [
