@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Search, Download, Plus, X, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Bell, BellOff } from "lucide-react";
-import { TERMS, parseTimeSlots, getDayPattern, generateSchedules, detectCourseConflicts } from "@/services/scheduleService";
+import { TERMS, fetchTermsFromAPI, parseTimeSlots, getDayPattern, generateSchedules, detectCourseConflicts } from "@/services/scheduleService";
 import { useToast } from "@/hooks/use-toast";
 
 export default function SeatAvailability() {
@@ -71,6 +71,19 @@ export default function SeatAvailability() {
     }
   }, [fetchCourses]);
 
+  // Fetch terms from backend on mount
+  useEffect(() => {
+    const loadTerms = async () => {
+      try {
+        await fetchTermsFromAPI();
+      } catch (error) {
+        console.error("Error loading terms:", error);
+      }
+    };
+    
+    loadTerms();
+  }, []);
+
   // Load watchlist from backend
   useEffect(() => {
     const loadWatchlist = async () => {
@@ -79,7 +92,7 @@ export default function SeatAvailability() {
         if (!token) return;
 
         const response = await fetch(
-          `http://localhost:8000/api/flowchart/watchlist/?term=${selectedTerm}`,
+          `http://localhost:8000/api/schedule/watchlist/?term=${selectedTerm}`,
           {
             headers: { Authorization: `Bearer ${token}` },
           }
@@ -118,7 +131,7 @@ export default function SeatAvailability() {
       if (isWatched) {
         // Remove from watchlist
         const response = await fetch(
-          `http://localhost:8000/api/flowchart/watchlist/remove/${encodeURIComponent(section.section_key)}/`,
+          `http://localhost:8000/api/schedule/watchlist/remove/${encodeURIComponent(section.section_key)}/`,
           {
             method: "DELETE",
             headers: { Authorization: `Bearer ${token}` },
@@ -135,11 +148,19 @@ export default function SeatAvailability() {
             title: "Removed from watchlist",
             description: `${section.course_code} removed. You won't be notified.`,
           });
+        } else {
+          // Handle error response
+          const errorData = await response.json().catch(() => ({}));
+          toast({
+            title: "Failed to remove from watchlist",
+            description: errorData.detail || errorData.error || "Please log in again and try.",
+            variant: "destructive",
+          });
         }
       } else {
         // Add to watchlist
         const response = await fetch(
-          "http://localhost:8000/api/flowchart/watchlist/add/",
+          "http://localhost:8000/api/schedule/watchlist/add/",
           {
             method: "POST",
             headers: {
@@ -160,6 +181,14 @@ export default function SeatAvailability() {
           toast({
             title: "Added to watchlist",
             description: `You'll be notified when a seat opens in ${section.course_code}.`,
+          });
+        } else {
+          // Handle error response
+          const errorData = await response.json().catch(() => ({}));
+          toast({
+            title: "Failed to add to watchlist",
+            description: errorData.detail || errorData.error || "Please log in again and try.",
+            variant: "destructive",
           });
         }
       }

@@ -26,6 +26,8 @@ urlpatterns = [
     path('api/flowchart/', include('flowchart.urls')),
     path('api/graduation/', include('graduation.urls')),
     path('api/feedback/', include('feedback.urls')),
+    path('api/gpa-calculator/', include('gpa_calculator.urls')),
+    path('api/schedule/', include('schedule.urls')),
 ]
 
 # Serve media files in development

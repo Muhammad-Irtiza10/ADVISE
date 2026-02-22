@@ -50,6 +50,8 @@ INSTALLED_APPS = [
     'flowchart',
     'graduation',
     'feedback',
+    'gpa_calculator',
+    'schedule',
 ]
 
 MIDDLEWARE = [
@@ -83,6 +85,16 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
+}
+
+# JWT Settings
+from datetime import timedelta
+
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(days=1),  # 24 hours instead of default 5 minutes
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),  # 7 days
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
 }
 
 # Email configuration

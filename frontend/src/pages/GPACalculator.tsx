@@ -103,7 +103,7 @@ export default function GPACalculator() {
           return;
         }
 
-        const response = await fetch("http://localhost:8000/api/transcript/gpa-data/", {
+        const response = await fetch("http://localhost:8000/api/gpa-calculator/data/", {
           headers: {
             Authorization: `Bearer ${token}`,
           },

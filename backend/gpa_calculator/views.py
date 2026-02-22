@@ -1,0 +1,207 @@
+"""
+GPA Calculator Views
+
+Provides endpoints for GPA calculation and prediction.
+"""
+
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from transcript.models import Transcript
+from .serializers import GPADataSerializer
+
+
+# Grade point mapping
+GRADE_POINTS = {
+    'A': 4.0, 'A-': 3.7,
+    'B+': 3.3, 'B': 3.0, 'B-': 2.7,
+    'C+': 2.3, 'C': 2.0, 'C-': 1.7,
+    'D+': 1.3, 'D': 1.0,
+    'F': 0.0, 'W': None, 'I': None, 'IP': None
+}
+
+
+def calculate_gpa_from_courses(courses):
+    """
+    Calculate GPA from a list of courses.
+    
+    Args:
+        courses: List of course dictionaries with 'grade' and 'credits' keys
+    
+    Returns:
+        Tuple of (gpa, total_credits, quality_points)
+    """
+    total_credits = 0
+    quality_points = 0.0
+    
+    for course in courses:
+        grade = course.get('grade', '').strip().upper()
+        credits = course.get('credits', 0)
+        
+        if grade in GRADE_POINTS and GRADE_POINTS[grade] is not None:
+            total_credits += credits
+            quality_points += GRADE_POINTS[grade] * credits
+    
+    gpa = quality_points / total_credits if total_credits > 0 else 0.0
+    return gpa, total_credits, quality_points
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_gpa_data(request):
+    """
+    Get GPA data and in-progress courses for the authenticated user.
+    
+    GET /api/gpa-calculator/data/
+    
+    Returns:
+        - current_cgpa: Current cumulative GPA
+        - earned_credits: Total earned credits
+        - total_credits_required: Total credits required for graduation (usually 127)
+        - in_progress_courses: List of courses currently in progress
+        - completed_courses: List of completed courses with grades
+        - semester_gpas: GPA for each semester
+    """
+    try:
+        transcript = Transcript.objects.get(user=request.user)
+        data = transcript.data
+        
+        if not isinstance(data, dict):
+            return Response(
+                {'error': 'Invalid transcript data format'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Extract basic info
+        stats = data.get('stats', {})
+        courses_by_term = data.get('courses_by_term', {})
+        
+        # Calculate current CGPA from completed courses
+        completed_courses = []
+        for term, courses in courses_by_term.items():
+            for course in courses:
+                grade = course.get('grade', '').strip().upper()
+                if grade and grade in GRADE_POINTS and GRADE_POINTS[grade] is not None:
+                    completed_courses.append({
+                        'course_code': course.get('code', ''),
+                        'course_title': course.get('title', ''),
+                        'credits': course.get('credits', 0),
+                        'grade': grade,
+                        'grade_points': GRADE_POINTS[grade],
+                        'quality_points': GRADE_POINTS[grade] * course.get('credits', 0)
+                    })
+        
+        cgpa, earned_credits, total_qp = calculate_gpa_from_courses(completed_courses)
+        
+        # Find in-progress courses (courses with IP, I, or no grade)
+        in_progress_courses = []
+        for term, courses in courses_by_term.items():
+            for course in courses:
+                grade = course.get('grade', '').strip().upper()
+                if not grade or grade in ['IP', 'I', '']:
+                    in_progress_courses.append({
+                        'course_code': course.get('code', ''),
+                        'course_title': course.get('title', ''),
+                        'credits': course.get('credits', 0),
+                        'grade': None,
+                        'grade_points': None,
+                        'quality_points': None
+                    })
+        
+        # Calculate semester GPAs
+        semester_gpas = []
+        for term, courses in courses_by_term.items():
+            term_gpa, term_credits, term_qp = calculate_gpa_from_courses(courses)
+            if term_credits > 0:
+                semester_gpas.append({
+                    'term': term,
+                    'gpa': round(term_gpa, 2),
+                    'credits': term_credits,
+                    'quality_points': round(term_qp, 1)
+                })
+        
+        response_data = {
+            'current_cgpa': round(cgpa, 2),
+            'earned_credits': earned_credits,
+            'total_credits_required': 127,  # Standard for most programs
+            'in_progress_courses': in_progress_courses,
+            'completed_courses': completed_courses,
+            'semester_gpas': semester_gpas
+        }
+        
+        return Response(response_data, status=status.HTTP_200_OK)
+    
+    except Transcript.DoesNotExist:
+        return Response(
+            {
+                'current_cgpa': 0.0,
+                'earned_credits': 0,
+                'total_credits_required': 127,
+                'in_progress_courses': [],
+                'completed_courses': [],
+                'semester_gpas': []
+            },
+            status=status.HTTP_200_OK
+        )
+    except Exception as e:
+        return Response(
+            {'error': f'Error fetching GPA data: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def predict_gpa(request):
+    """
+    Predict future GPA based on expected grades.
+    
+    POST /api/gpa-calculator/predict/
+    Body: {
+        "current_gpa": 3.45,
+        "earned_credits": 45,
+        "courses": [
+            {"credits": 3, "expected_grade": "A"},
+            {"credits": 3, "expected_grade": "B+"}
+        ]
+    }
+    
+    Returns:
+        - term_gpa: Predicted GPA for the term
+        - predicted_cgpa: Predicted cumulative GPA
+        - total_credits: Total credits after term
+    """
+    current_gpa = float(request.data.get('current_gpa', 0))
+    earned_credits = int(request.data.get('earned_credits', 0))
+    courses = request.data.get('courses', [])
+    
+    # Calculate current quality points
+    current_qp = current_gpa * earned_credits
+    
+    # Calculate term quality points
+    term_credits = 0
+    term_qp = 0.0
+    
+    for course in courses:
+        grade = course.get('expected_grade', '').strip().upper()
+        credits = int(course.get('credits', 0))
+        
+        if grade in GRADE_POINTS and GRADE_POINTS[grade] is not None:
+            term_credits += credits
+            term_qp += GRADE_POINTS[grade] * credits
+    
+    term_gpa = term_qp / term_credits if term_credits > 0 else 0.0
+    
+    # Calculate predicted CGPA
+    total_credits = earned_credits + term_credits
+    total_qp = current_qp + term_qp
+    predicted_cgpa = total_qp / total_credits if total_credits > 0 else 0.0
+    
+    return Response({
+        'term_gpa': round(term_gpa, 2),
+        'predicted_cgpa': round(predicted_cgpa, 2),
+        'total_credits': total_credits,
+        'term_quality_points': round(term_qp, 1),
+        'total_quality_points': round(total_qp, 1)
+    }, status=status.HTTP_200_OK)

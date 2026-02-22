@@ -1,23 +1,47 @@
 import { Section, Term } from "@/types/course";
 import { MOCK_SECTIONS } from "@/data/mockData";
 
-// Term configuration matching the backend
-export const TERMS: Term[] = [
+// Terms are now fetched from backend API
+// Use fetchTermsFromAPI() to get available terms
+export let TERMS: Term[] = [
   {
     id: "2026SP",
     name: "Spring 2026",
   },
-  {
-    id: "2025FA",
-    name: "Fall 2025",
-  },
 ];
 
-// AURAK public schedule URLs
-const TERM_URLS: Record<string, string> = {
-  "2026SP": "https://eums.aurak.ac.ae/Public/Schedule?O4Q3pr/tXYacjW5DcF31VgsNp7OGnGQaGPOWaghvO1Cmkzcrbna7gkBQzA/RZgy6",
-  "2025FA": "https://eums.aurak.ac.ae/Public/Schedule?pP2B+WCXM9sACe+cp4Q16A6gEIfjTaNVFaBGrVQLhJk=",
-};
+/**
+ * Fetch available terms from the backend
+ */
+export async function fetchTermsFromAPI(): Promise<Term[]> {
+  try {
+    const response = await fetch(
+      "http://localhost:8000/api/schedule/terms/",
+      { signal: AbortSignal.timeout(5000) }
+    );
+
+    if (!response.ok) {
+      throw new Error(`Failed to fetch terms: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    
+    // Transform API response to Term interface
+    const terms = data.map((item: any) => ({
+      id: item.term_code,
+      name: item.term_name,
+    }));
+    
+    // Update the exported TERMS array
+    TERMS = terms;
+    
+    return terms;
+  } catch (error) {
+    console.error("Error fetching terms:", error);
+    // Return default terms as fallback
+    return TERMS;
+  }
+}
 
 /**
  * Fetch courses from the backend Django API
@@ -27,7 +51,7 @@ const TERM_URLS: Record<string, string> = {
 export async function fetchCoursesFromAPI(termCode: string): Promise<Section[]> {
   try {
     const response = await fetch(
-      `http://localhost:8000/api/flowchart/schedule/?term=${termCode}`,
+      `http://localhost:8000/api/schedule/courses/?term=${termCode}`,
       { signal: AbortSignal.timeout(10000) } // 10 second timeout for AURAK scraping
     );
 
