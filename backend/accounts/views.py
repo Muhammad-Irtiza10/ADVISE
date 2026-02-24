@@ -8,6 +8,7 @@ from django.core.mail import send_mail
 from django.conf import settings
 from .models import User, Program
 from .serializers import UserRegistrationSerializer, UserSerializer, ProgramSerializer
+from advising.models import Advisor
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
@@ -105,6 +106,22 @@ def login_user(request):
             {'message': 'Please verify your email first'},
             status=status.HTTP_403_FORBIDDEN
         )
+    
+    # Check if user has an Advisor profile in the database
+    try:
+        advisor = Advisor.objects.get(user=user, is_active=True)
+        is_advisor = True
+    except Advisor.DoesNotExist:
+        is_advisor = False
+    
+    # Update user type based on Advisor profile existence
+    if is_advisor:
+        user.is_advisor = True
+        user.user_type = 'advisor'
+    else:
+        user.is_advisor = False
+        user.user_type = 'student'
+    user.save()
     
     # Generate JWT tokens
     refresh = RefreshToken.for_user(user)

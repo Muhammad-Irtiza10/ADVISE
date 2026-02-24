@@ -41,5 +41,5 @@ class UserSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = User
-        fields = ['id', 'email', 'first_name', 'last_name', 'student_id', 'program', 'year_of_study', 'is_email_verified', 'profile_picture', 'is_staff', 'is_superuser']
+        fields = ['id', 'email', 'first_name', 'last_name', 'student_id', 'program', 'year_of_study', 'is_email_verified', 'profile_picture', 'is_staff', 'is_superuser', 'user_type', 'is_advisor']
 

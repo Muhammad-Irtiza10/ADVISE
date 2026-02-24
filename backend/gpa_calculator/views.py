@@ -64,13 +64,39 @@ def get_gpa_data(request):
         - semester_gpas: GPA for each semester
     """
     try:
-        transcript = Transcript.objects.get(user=request.user)
-        data = transcript.data
-        
-        if not isinstance(data, dict):
+        # Check if user has a transcript
+        try:
+            transcript = Transcript.objects.get(user=request.user)
+        except Transcript.DoesNotExist:
+            # Return empty data for users without transcripts (e.g., advisors)
             return Response(
-                {'error': 'Invalid transcript data format'},
-                status=status.HTTP_400_BAD_REQUEST
+                {
+                    'current_cgpa': 0.0,
+                    'earned_credits': 0,
+                    'total_credits_required': 127,
+                    'in_progress_courses': [],
+                    'completed_courses': [],
+                    'semester_gpas': [],
+                    'message': 'No transcript data available'
+                },
+                status=status.HTTP_200_OK
+            )
+        
+        data = transcript.course_json
+        
+        # Validate data structure
+        if not data or not isinstance(data, dict):
+            return Response(
+                {
+                    'current_cgpa': 0.0,
+                    'earned_credits': 0,
+                    'total_credits_required': 127,
+                    'in_progress_courses': [],
+                    'completed_courses': [],
+                    'semester_gpas': [],
+                    'message': 'Invalid or empty transcript data'
+                },
+                status=status.HTTP_200_OK
             )
         
         # Extract basic info
@@ -80,38 +106,56 @@ def get_gpa_data(request):
         # Calculate current CGPA from completed courses
         completed_courses = []
         for term, courses in courses_by_term.items():
+            if not isinstance(courses, list):
+                continue
             for course in courses:
-                grade = course.get('grade', '').strip().upper()
+                if not isinstance(course, dict):
+                    continue
+                grade = str(course.get('grade', '')).strip().upper()
                 if grade and grade in GRADE_POINTS and GRADE_POINTS[grade] is not None:
-                    completed_courses.append({
-                        'course_code': course.get('code', ''),
-                        'course_title': course.get('title', ''),
-                        'credits': course.get('credits', 0),
-                        'grade': grade,
-                        'grade_points': GRADE_POINTS[grade],
-                        'quality_points': GRADE_POINTS[grade] * course.get('credits', 0)
-                    })
+                    try:
+                        credits = float(course.get('credits', 0))
+                        completed_courses.append({
+                            'course_code': course.get('code', ''),
+                            'course_title': course.get('title', ''),
+                            'credits': credits,
+                            'grade': grade,
+                            'grade_points': GRADE_POINTS[grade],
+                            'quality_points': GRADE_POINTS[grade] * credits
+                        })
+                    except (ValueError, TypeError):
+                        continue
         
         cgpa, earned_credits, total_qp = calculate_gpa_from_courses(completed_courses)
         
         # Find in-progress courses (courses with IP, I, or no grade)
         in_progress_courses = []
         for term, courses in courses_by_term.items():
+            if not isinstance(courses, list):
+                continue
             for course in courses:
-                grade = course.get('grade', '').strip().upper()
+                if not isinstance(course, dict):
+                    continue
+                grade = str(course.get('grade', '')).strip().upper()
                 if not grade or grade in ['IP', 'I', '']:
-                    in_progress_courses.append({
-                        'course_code': course.get('code', ''),
-                        'course_title': course.get('title', ''),
-                        'credits': course.get('credits', 0),
-                        'grade': None,
-                        'grade_points': None,
-                        'quality_points': None
-                    })
+                    try:
+                        credits = float(course.get('credits', 0))
+                        in_progress_courses.append({
+                            'course_code': course.get('code', ''),
+                            'course_title': course.get('title', ''),
+                            'credits': credits,
+                            'grade': None,
+                            'grade_points': None,
+                            'quality_points': None
+                        })
+                    except (ValueError, TypeError):
+                        continue
         
         # Calculate semester GPAs
         semester_gpas = []
         for term, courses in courses_by_term.items():
+            if not isinstance(courses, list):
+                continue
             term_gpa, term_credits, term_qp = calculate_gpa_from_courses(courses)
             if term_credits > 0:
                 semester_gpas.append({
@@ -132,7 +176,13 @@ def get_gpa_data(request):
         
         return Response(response_data, status=status.HTTP_200_OK)
     
-    except Transcript.DoesNotExist:
+    except Exception as e:
+        # Log the error for debugging
+        import traceback
+        print(f"Error in get_gpa_data: {str(e)}")
+        print(traceback.format_exc())
+        
+        # Return empty data instead of error
         return Response(
             {
                 'current_cgpa': 0.0,
@@ -140,14 +190,10 @@ def get_gpa_data(request):
                 'total_credits_required': 127,
                 'in_progress_courses': [],
                 'completed_courses': [],
-                'semester_gpas': []
+                'semester_gpas': [],
+                'error': f'Error processing GPA data: {str(e)}'
             },
             status=status.HTTP_200_OK
-        )
-    except Exception as e:
-        return Response(
-            {'error': f'Error fetching GPA data: {str(e)}'},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
 
 

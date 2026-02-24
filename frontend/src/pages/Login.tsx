@@ -46,6 +46,9 @@ const Login = () => {
         localStorage.setItem('access_token', data.access);
         localStorage.setItem('refresh_token', data.refresh);
         localStorage.setItem('user', JSON.stringify(data.user));
+        localStorage.setItem('user_id', data.user.id.toString());
+        localStorage.setItem('user_type', data.user.user_type || 'student');
+        localStorage.setItem('is_advisor', data.user.is_advisor ? 'true' : 'false');
         
         toast.success("Login Successful!", {
           description: `Welcome back, ${data.user.first_name}!`

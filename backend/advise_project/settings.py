@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     'feedback',
     'gpa_calculator',
     'schedule',
+    'advising',  # NEW: Advisor appointment system
 ]
 
 MIDDLEWARE = [

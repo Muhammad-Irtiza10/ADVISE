@@ -28,6 +28,7 @@ urlpatterns = [
     path('api/feedback/', include('feedback.urls')),
     path('api/gpa-calculator/', include('gpa_calculator.urls')),
     path('api/schedule/', include('schedule.urls')),
+    path('api/advising/', include('advising.urls')),  # NEW: Advisor appointments
 ]
 
 # Serve media files in development

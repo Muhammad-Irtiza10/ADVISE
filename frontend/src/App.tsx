@@ -17,6 +17,8 @@ import SeatAvailability from "./pages/SeatAvailability";
 import ScheduleResults from "./pages/ScheduleResults";
 import GPACalculator from "./pages/GPACalculator";
 import Feedback from "./pages/Feedback";
+import AdvisorBooking from "./pages/AdvisorBooking";
+import BookingManagement from "./pages/BookingManagement";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -42,6 +44,8 @@ const App = () => (
               <Route path="schedule-results" element={<ScheduleResults />} />
               <Route path="gpa-calculator" element={<GPACalculator />} />
               <Route path="feedback" element={<Feedback />} />
+              <Route path="appointments" element={<AdvisorBooking />} />
+              <Route path="booking-management" element={<BookingManagement />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

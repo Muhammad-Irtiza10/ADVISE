@@ -34,8 +34,8 @@ def fetch_schedule_from_aurak(page_url: str, term_code: str):
     Returns a list of course sections.
     """
     try:
-        # Fetch the page with timeout
-        resp = requests.get(page_url, timeout=30)
+        # Fetch the page with timeout (no special headers needed for EUMS)
+        resp = requests.get(page_url, timeout=30, verify=True)
         resp.raise_for_status()
 
         # Parse HTML tables using pandas
@@ -151,6 +151,11 @@ def get_courses(request):
         })
     
     except Exception as e:
+        # Log the error for debugging
+        import traceback
+        print(f"Error in get_courses: {str(e)}")
+        print(traceback.format_exc())
+        
         return Response(
             {'error': str(e)},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR

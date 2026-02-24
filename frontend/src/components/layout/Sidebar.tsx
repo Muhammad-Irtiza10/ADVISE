@@ -13,12 +13,15 @@ import {
   BookOpen,
   CalendarCheck,
   Calculator,
-  MessageSquare
+  MessageSquare,
+  CalendarClock,
+  ClipboardList
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState, useEffect } from "react";
 
-const navItems = [
+// Student Navigation Items
+const studentNavItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
   { icon: User, label: "Profile", path: "/dashboard/profile" },
   { icon: FileText, label: "Transcript", path: "/dashboard/transcript" },
@@ -28,6 +31,23 @@ const navItems = [
   { icon: CalendarCheck, label: "My Schedules", path: "/dashboard/schedule-results" },
   { icon: Calculator, label: "GPA Calculator", path: "/dashboard/gpa-calculator" },
   { icon: Users, label: "Tutor Services", path: "/dashboard/tutors" },
+  { icon: CalendarClock, label: "Advisor Booking", path: "/dashboard/appointments" },
+  { icon: MessageCircle, label: "AI Assistant", path: "/dashboard/assistant" },
+  { icon: MessageSquare, label: "Feedback", path: "/dashboard/feedback" },
+];
+
+// Advisor Navigation Items
+const advisorNavItems = [
+  { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
+  { icon: User, label: "Profile", path: "/dashboard/profile" },
+  { icon: FileText, label: "Transcript", path: "/dashboard/transcript" },
+  { icon: GitBranch, label: "Course Flow", path: "/dashboard/course-flow" },
+  { icon: Calendar, label: "Graduation Timeline", path: "/dashboard/timeline" },
+  { icon: BookOpen, label: "Seat Availability", path: "/dashboard/seat-availability" },
+  { icon: CalendarCheck, label: "My Schedules", path: "/dashboard/schedule-results" },
+  { icon: Calculator, label: "GPA Calculator", path: "/dashboard/gpa-calculator" },
+  { icon: Users, label: "Tutor Services", path: "/dashboard/tutors" },
+  { icon: ClipboardList, label: "Booking Management", path: "/dashboard/booking-management" },
   { icon: MessageCircle, label: "AI Assistant", path: "/dashboard/assistant" },
   { icon: MessageSquare, label: "Feedback", path: "/dashboard/feedback" },
 ];
@@ -39,14 +59,19 @@ const Sidebar = () => {
   const [studentProgram, setStudentProgram] = useState("");
   const [studentInitials, setStudentInitials] = useState("ST");
   const [profilePicture, setProfilePicture] = useState<string | null>(null);
+  const [userType, setUserType] = useState<string>("student");
 
   useEffect(() => {
+    // Get user type from localStorage
+    const storedUserType = localStorage.getItem("user_type") || "student";
+    setUserType(storedUserType);
+
     const fetchUserData = async () => {
       try {
         const token = localStorage.getItem("access_token");
         if (!token) return;
 
-        // Fetch user data for profile picture
+        // Fetch user data for profile picture and basic info
         const userResponse = await fetch("http://localhost:8000/api/auth/me/", {
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -56,34 +81,54 @@ const Sidebar = () => {
           if (userData.profile_picture) {
             setProfilePicture(userData.profile_picture);
           }
+          
+          // Set name from user data
+          const fullName = `${userData.first_name} ${userData.last_name}`.trim();
+          if (fullName) {
+            setStudentName(fullName);
+            const nameParts = fullName.split(' ');
+            const initials = nameParts
+              .map((part: string) => part.charAt(0).toUpperCase())
+              .slice(0, 2)
+              .join('');
+            setStudentInitials(initials || 'US');
+          }
+          
+          // If advisor, show department/role, otherwise try to get program
+          if (storedUserType === 'advisor') {
+            setStudentProgram('Advisor');
+          } else if (userData.program) {
+            setStudentProgram(userData.program.name || 'Program not set');
+          }
         }
 
-        // Fetch transcript data for name and program
-        const response = await fetch("http://localhost:8000/api/transcript/json/", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        // Only fetch transcript data for students
+        if (storedUserType === 'student') {
+          const response = await fetch("http://localhost:8000/api/transcript/json/", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
 
-        if (response.ok) {
-          const data = await response.json();
-          if (data.meta) {
-            // Set student name
-            if (data.meta.name) {
-              setStudentName(data.meta.name);
-              // Generate initials from name
-              const nameParts = data.meta.name.trim().split(' ');
-              const initials = nameParts
-                .map((part: string) => part.charAt(0).toUpperCase())
-                .slice(0, 2)
-                .join('');
-              setStudentInitials(initials || 'ST');
-            }
-            // Set program - extract last two words
-            if (data.meta.program) {
-              const programWords = data.meta.program.trim().split(' ');
-              const shortProgram = programWords.length >= 2 
-                ? programWords.slice(-2).join(' ')
-                : data.meta.program;
-              setStudentProgram(shortProgram);
+          if (response.ok) {
+            const data = await response.json();
+            if (data.meta) {
+              // Set student name from transcript (override if available)
+              if (data.meta.name) {
+                setStudentName(data.meta.name);
+                const nameParts = data.meta.name.trim().split(' ');
+                const initials = nameParts
+                  .map((part: string) => part.charAt(0).toUpperCase())
+                  .slice(0, 2)
+                  .join('');
+                setStudentInitials(initials || 'ST');
+              }
+              // Set program from transcript (override if available)
+              if (data.meta.program) {
+                const programWords = data.meta.program.trim().split(' ');
+                const shortProgram = programWords.length >= 2 
+                  ? programWords.slice(-2).join(' ')
+                  : data.meta.program;
+                setStudentProgram(shortProgram);
+              }
             }
           }
         }
@@ -129,7 +174,7 @@ const Sidebar = () => {
 
       {/* Navigation */}
       <nav className="flex-1 px-3 py-6 space-y-1 overflow-y-auto">
-        {navItems.map((item) => (
+        {(userType === "advisor" ? advisorNavItems : studentNavItems).map((item) => (
           <NavLink
             key={item.path}
             to={item.path}

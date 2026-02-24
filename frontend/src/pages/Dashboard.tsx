@@ -53,12 +53,37 @@ const Dashboard = () => {
     const fetchDashboardData = async () => {
       try {
         const token = localStorage.getItem("access_token");
+        const userType = localStorage.getItem("user_type") || "student";
+        
         if (!token) {
           setIsLoading(false);
           return;
         }
 
-        // Fetch transcript stats
+        // If advisor, show minimal dashboard
+        if (userType === 'advisor') {
+          // Fetch user data for name
+          const userResponse = await fetch("http://localhost:8000/api/auth/me/", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          
+          if (userResponse.ok) {
+            const userData = await userResponse.json();
+            setStudentName(userData.first_name || "Advisor");
+          }
+          
+          setStats({
+            completed: 0,
+            in_progress: 0,
+            credits_earned: 0,
+            cgpa: 0.0
+          });
+          setInProgressCourses([]);
+          setIsLoading(false);
+          return;
+        }
+
+        // For students, fetch transcript stats
         const statsResponse = await fetch("http://localhost:8000/api/transcript/stats/", {
           headers: { Authorization: `Bearer ${token}` },
         });

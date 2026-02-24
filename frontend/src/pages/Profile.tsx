@@ -41,6 +41,8 @@ const Profile = () => {
     const fetchStudentData = async () => {
       try {
         const token = localStorage.getItem("access_token");
+        const userType = localStorage.getItem("user_type") || "student";
+        
         if (!token) {
           setIsLoading(false);
           return;
@@ -51,7 +53,32 @@ const Profile = () => {
           headers: { Authorization: `Bearer ${token}` },
         });
 
-        // Fetch transcript JSON
+        let userData = null;
+        if (userResponse.ok) {
+          userData = await userResponse.json();
+        }
+
+        // If advisor, use basic user data instead of transcript
+        if (userType === 'advisor') {
+          setStudentInfo({
+            name: `${userData?.first_name || ""} ${userData?.last_name || ""}`.trim() || "Advisor",
+            studentId: "N/A",
+            email: userData?.email || "N/A",
+            major: "Advisor",
+            school: "AURAK",
+            admittedTerm: "Faculty",
+            levelStanding: "Advisor",
+            nationality: "Not specified",
+            gpa: "N/A",
+            creditsEarned: 0,
+            creditsRequired: 0,
+            profilePicture: userData?.profile_picture || null,
+          });
+          setIsLoading(false);
+          return;
+        }
+
+        // For students, fetch transcript data
         const transcriptResponse = await fetch("http://localhost:8000/api/transcript/json/", {
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -65,11 +92,6 @@ const Profile = () => {
         const graduationResponse = await fetch("http://localhost:8000/api/graduation/semester-timeline/", {
           headers: { Authorization: `Bearer ${token}` },
         });
-
-        let userData = null;
-        if (userResponse.ok) {
-          userData = await userResponse.json();
-        }
 
         if (transcriptResponse.ok) {
           const transcriptData = await transcriptResponse.json();
