@@ -39,14 +39,12 @@ const studentNavItems = [
 // Advisor Navigation Items
 const advisorNavItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
-  { icon: User, label: "Profile", path: "/dashboard/profile" },
   { icon: FileText, label: "Transcript", path: "/dashboard/transcript" },
   { icon: GitBranch, label: "Course Flow", path: "/dashboard/course-flow" },
   { icon: Calendar, label: "Graduation Timeline", path: "/dashboard/timeline" },
   { icon: BookOpen, label: "Seat Availability", path: "/dashboard/seat-availability" },
   { icon: CalendarCheck, label: "My Schedules", path: "/dashboard/schedule-results" },
   { icon: Calculator, label: "GPA Calculator", path: "/dashboard/gpa-calculator" },
-  { icon: Users, label: "Tutor Services", path: "/dashboard/tutors" },
   { icon: ClipboardList, label: "Booking Management", path: "/dashboard/booking-management" },
   { icon: MessageCircle, label: "AI Assistant", path: "/dashboard/assistant" },
   { icon: MessageSquare, label: "Feedback", path: "/dashboard/feedback" },

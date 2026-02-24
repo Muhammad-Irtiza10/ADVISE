@@ -103,7 +103,7 @@ export default function GPACalculator() {
           return;
         }
 
-        const response = await fetch("http://localhost:8000/api/gpa-calculator/data/", {
+        const response = await fetch("http://localhost:8000/api/transcript/gpa-data/", {
           headers: {
             Authorization: `Bearer ${token}`,
           },
@@ -243,9 +243,9 @@ export default function GPACalculator() {
       <div className="glass-card p-4 flex items-start gap-3 border-primary/20">
         <Info className="h-5 w-5 text-primary shrink-0 mt-0.5" />
         <p className="text-sm text-muted-foreground">
-          {courses.length > 0 && currentGPA 
-            ? "Your current GPA and in-progress courses have been loaded from your transcript. Select expected grades to predict your GPA in real-time."
-            : "Enter your current academic record below, then add your in-progress courses and select expected grades to predict your GPA in real-time."
+          {courses.length > 0
+            ? "Your in-progress courses have been loaded from your transcript. Select expected grades to predict your GPA in real-time."
+            : "Your current GPA has been loaded from your transcript. Add your in-progress courses and select expected grades to predict your GPA in real-time."
           }
         </p>
       </div>

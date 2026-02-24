@@ -101,23 +101,32 @@ def get_gpa_data(request):
         
         # Extract basic info
         stats = data.get('stats', {})
-        courses_by_term = data.get('courses_by_term', {})
+        rows = data.get('rows', [])
+        
+        # Group courses by term
+        from collections import defaultdict
+        courses_by_term = defaultdict(list)
+        for course in rows:
+            if isinstance(course, dict):
+                term = course.get('term', 'Unknown')
+                courses_by_term[term].append(course)
         
         # Calculate current CGPA from completed courses
         completed_courses = []
-        for term, courses in courses_by_term.items():
-            if not isinstance(courses, list):
+        for course in rows:
+            if not isinstance(course, dict):
                 continue
-            for course in courses:
-                if not isinstance(course, dict):
-                    continue
+            
+            # Check status field first (preferred method)
+            status_value = course.get('status', '').lower()
+            if status_value == 'completed':
                 grade = str(course.get('grade', '')).strip().upper()
                 if grade and grade in GRADE_POINTS and GRADE_POINTS[grade] is not None:
                     try:
                         credits = float(course.get('credits', 0))
                         completed_courses.append({
-                            'course_code': course.get('code', ''),
-                            'course_title': course.get('title', ''),
+                            'course_code': course.get('course_code', ''),
+                            'course_title': course.get('course_title', ''),
                             'credits': credits,
                             'grade': grade,
                             'grade_points': GRADE_POINTS[grade],
@@ -128,28 +137,27 @@ def get_gpa_data(request):
         
         cgpa, earned_credits, total_qp = calculate_gpa_from_courses(completed_courses)
         
-        # Find in-progress courses (courses with IP, I, or no grade)
+        # Find in-progress courses using status field
         in_progress_courses = []
-        for term, courses in courses_by_term.items():
-            if not isinstance(courses, list):
+        for course in rows:
+            if not isinstance(course, dict):
                 continue
-            for course in courses:
-                if not isinstance(course, dict):
+            
+            # Check status field
+            status_value = course.get('status', '').lower()
+            if status_value == 'in_progress':
+                try:
+                    credits = float(course.get('credits', 0))
+                    in_progress_courses.append({
+                        'course_code': course.get('course_code', ''),
+                        'course_title': course.get('course_title', ''),
+                        'credits': credits,
+                        'grade': None,
+                        'grade_points': None,
+                        'quality_points': None
+                    })
+                except (ValueError, TypeError):
                     continue
-                grade = str(course.get('grade', '')).strip().upper()
-                if not grade or grade in ['IP', 'I', '']:
-                    try:
-                        credits = float(course.get('credits', 0))
-                        in_progress_courses.append({
-                            'course_code': course.get('code', ''),
-                            'course_title': course.get('title', ''),
-                            'credits': credits,
-                            'grade': None,
-                            'grade_points': None,
-                            'quality_points': None
-                        })
-                    except (ValueError, TypeError):
-                        continue
         
         # Calculate semester GPAs
         semester_gpas = []
