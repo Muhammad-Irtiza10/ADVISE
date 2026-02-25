@@ -13,26 +13,44 @@ from advising.models import Advisor
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def register_user(request):
-    """Register a new user and send OTP"""
+    """Register a new user (student or advisor) and send OTP"""
+    user_type = request.data.get('user_type', 'student')  # Default to student
     serializer = UserRegistrationSerializer(data=request.data)
     
     if serializer.is_valid():
         user = serializer.save()
+        
+        # If registering as advisor, create advisor profile
+        if user_type == 'advisor':
+            Advisor.objects.create(
+                user=user,
+                department=request.data.get('department', 'General'),
+                office_location=request.data.get('office_location', 'K-136, Building K'),
+                bio=request.data.get('bio', ''),
+                assigned_majors=request.data.get('assigned_majors', []),
+                is_active=False  # Will be activated after email verification
+            )
         
         # Generate OTP
         otp = user.generate_otp()
         
         # Send OTP via email
         try:
+            subject = 'ADVISE - Email Verification Code'
+            if user_type == 'advisor':
+                message = f'Welcome to ADVISE as an Advisor!\n\nYour verification code is: {otp}\n\nThis code will expire in 10 minutes.\n\nOnce verified, your advisor account will be activated.'
+            else:
+                message = f'Your verification code is: {otp}\n\nThis code will expire in 10 minutes.'
+            
             send_mail(
-                subject='ADVISE - Email Verification Code',
-                message=f'Your verification code is: {otp}\n\nThis code will expire in 10 minutes.',
+                subject=subject,
+                message=message,
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[user.email],
                 fail_silently=False,
             )
         except Exception as e:
-            # If email fails, delete the user and return error
+            # If email fails, delete the user and advisor profile if created
             user.delete()
             return Response(
                 {'message': 'Failed to send verification email. Please try again.'},
@@ -70,6 +88,15 @@ def verify_otp(request):
     if user.verify_otp(otp):
         user.is_active = True  # Activate the user
         user.save()
+        
+        # If user has an advisor profile, activate it as well
+        try:
+            advisor = Advisor.objects.get(user=user)
+            advisor.is_active = True
+            advisor.save()
+        except Advisor.DoesNotExist:
+            pass  # User is a student, no advisor profile
+        
         return Response(
             {'message': 'Email verified successfully! You can now log in.'},
             status=status.HTTP_200_OK

@@ -9,31 +9,56 @@ class ProgramSerializer(serializers.ModelSerializer):
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=True, validators=[validate_password])
-    program = serializers.CharField(write_only=True)  # Accept program code (e.g., "CS", "CE", "SE")
+    program = serializers.CharField(write_only=True, required=False)  # Accept program code (e.g., "CS", "CE", "SE")
+    student_id = serializers.CharField(required=False)
+    year_of_study = serializers.IntegerField(required=False)
+    user_type = serializers.CharField(write_only=True, required=False, default='student')
     
     class Meta:
         model = User
-        fields = ['email', 'password', 'first_name', 'last_name', 'student_id', 'program', 'year_of_study']
+        fields = ['email', 'password', 'first_name', 'last_name', 'student_id', 'program', 'year_of_study', 'user_type']
+    
+    def validate(self, data):
+        """Custom validation based on user_type"""
+        user_type = data.get('user_type', 'student')
+        
+        if user_type == 'student':
+            # Validate required student fields
+            if not data.get('student_id'):
+                raise serializers.ValidationError({'student_id': 'This field is required for student registration.'})
+            if not data.get('program'):
+                raise serializers.ValidationError({'program': 'This field is required for student registration.'})
+            if not data.get('year_of_study'):
+                raise serializers.ValidationError({'year_of_study': 'This field is required for student registration.'})
+        
+        return data
     
     def create(self, validated_data):
-        # Get the program code and look up the Program object
-        program_code = validated_data.pop('program')
-        try:
-            program = Program.objects.get(code=program_code)
-        except Program.DoesNotExist:
-            raise serializers.ValidationError({'program': f'Program with code "{program_code}" does not exist'})
+        user_type = validated_data.pop('user_type', 'student')
         
-        user = User.objects.create_user(
-            username=validated_data['email'],  # Use email as username
-            email=validated_data['email'],
-            password=validated_data['password'],
-            first_name=validated_data['first_name'],
-            last_name=validated_data['last_name'],
-            student_id=validated_data['student_id'],
-            program=program,  # Use the looked-up Program object
-            year_of_study=validated_data['year_of_study'],
-            is_active=False  # Inactive until email is verified
-        )
+        # Common user fields
+        user_data = {
+            'username': validated_data['email'],  # Use email as username
+            'email': validated_data['email'],
+            'password': validated_data['password'],
+            'first_name': validated_data['first_name'],
+            'last_name': validated_data['last_name'],
+            'is_active': False  # Inactive until email is verified
+        }
+        
+        # Add student-specific fields if registering as student
+        if user_type == 'student':
+            program_code = validated_data.pop('program')
+            try:
+                program = Program.objects.get(code=program_code)
+            except Program.DoesNotExist:
+                raise serializers.ValidationError({'program': f'Program with code "{program_code}" does not exist'})
+            
+            user_data['student_id'] = validated_data['student_id']
+            user_data['program'] = program
+            user_data['year_of_study'] = validated_data['year_of_study']
+        
+        user = User.objects.create_user(**user_data)
         return user
 
 class UserSerializer(serializers.ModelSerializer):

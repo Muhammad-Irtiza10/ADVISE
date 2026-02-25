@@ -42,6 +42,9 @@ class Transcript(models.Model):
     # JSON representation for other tabs to use
     course_json = models.JSONField(default=dict, blank=True, null=True)
     
+    # Semester GPA/CGPA data: {term: {"gpa": 3.5, "cgpa": 3.2, "credits_attempted": 15, "credits_earned": 12}}
+    semester_gpas = models.JSONField(default=dict, blank=True, null=True)
+    
     # Course mappings: maps placeholder course IDs to transcript course codes
     # Example: {"Free Elective 1": "CSCI 350", "GEN Ed": "ARAB 101"}
     course_mappings = models.JSONField(default=dict, blank=True, null=True)
@@ -191,6 +194,7 @@ class Transcript(models.Model):
             'rows': courses_data,
             'source': 'csv',
             'stats': self.get_stats(deduplicated_courses=deduplicated_courses),
+            'semester_gpas': self.semester_gpas or {},
         }
 
 

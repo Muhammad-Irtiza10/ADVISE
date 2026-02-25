@@ -31,6 +31,9 @@ def upload_transcript(request):
     """
     Upload and parse CSV transcript.
     
+    For Advisors: Extracts student_id from transcript and associates it with that student.
+    For Students: Associates with logged-in user.
+    
     Deletes existing transcript and creates new one with cleaned data.
     Applies academic rules from Streamlit logic:
     - Remove E* courses (not counted toward major)
@@ -49,6 +52,7 @@ def upload_transcript(request):
         )
     
     csv_file = serializer.validated_data['file']
+    user_type = getattr(request.user, 'user_type', 'student')
     
     try:
         # Parse CSV
@@ -85,6 +89,7 @@ def upload_transcript(request):
         # Now parse with the cleaned CSV
         raw_df, meta = load_transcript_csv_with_meta(csv_buffer)
         print(f"Parsed {len(raw_df)} rows, metadata: {meta}")
+        print(f"[DEBUG] semester_gpas in meta: {meta.get('semester_gpas', 'NOT FOUND')}")
         
         # Apply cleaning rules (from Streamlit)
         clean_df = _clean_transcript_df(raw_df)
@@ -96,14 +101,46 @@ def upload_transcript(request):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
+        # Determine target user for transcript
+        target_user = request.user
+        student_id_from_transcript = meta.get('student_id', '')
+        
+        if user_type == 'advisor':
+            # Advisor is uploading for a student
+            if not student_id_from_transcript:
+                return Response(
+                    {'error': 'Student ID not found in transcript. Please ensure the transcript contains the student ID.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # Find or create student user
+            from accounts.models import User
+            try:
+                target_user = User.objects.get(student_id=student_id_from_transcript)
+                print(f"Found existing student: {target_user.email}")
+            except User.DoesNotExist:
+                # Create a placeholder student user
+                # Email format: studentid@students.aurak.ac.ae
+                placeholder_email =f"{student_id_from_transcript}@students.aurak.ac.ae"
+                target_user = User.objects.create_user(
+                    username=placeholder_email,
+                    email=placeholder_email,
+                    student_id=student_id_from_transcript,
+                    first_name=meta.get('name', '').split()[0] if meta.get('name') else student_id_from_transcript,
+                    last_name=' '.join(meta.get('name', '').split()[1:]) if meta.get('name') and len(meta.get('name', '').split()) > 1 else '',
+                    password=User.objects.make_random_password(),
+                    is_active=False,  # Placeholder account, not activated
+                )
+                print(f"Created placeholder student: {placeholder_email}")
+        
         # Create/update transcript in database
         with transaction.atomic():
             # Delete existing transcript if exists
-            Transcript.objects.filter(user=request.user).delete()
+            Transcript.objects.filter(user=target_user).delete()
             
             # Create new transcript
             transcript = Transcript.objects.create(
-                user=request.user,
+                user=target_user,
                 student_name=meta.get('name', ''),
                 school=meta.get('school', ''),
                 program_name=meta.get('program', ''),
@@ -111,7 +148,21 @@ def upload_transcript(request):
                 level_standing=meta.get('level_standing', ''),
                 nationality=meta.get('nationality', ''),
                 filename=csv_file.name,
+                semester_gpas=meta.get('semester_gpas', {}),
             )
+            print(f"\n{'='*60}")
+            print(f"[UPLOAD DEBUG] Transcript saved successfully")
+            print(f"[UPLOAD DEBUG] Transcript ID: {transcript.id}")
+            print(f"[UPLOAD DEBUG] User: {transcript.user.student_id}")
+            print(f"[UPLOAD DEBUG] semester_gpas from meta: {meta.get('semester_gpas', {})}")
+            print(f"[UPLOAD DEBUG] semester_gpas saved to DB: {transcript.semester_gpas}")
+            print(f"[UPLOAD DEBUG] semester_gpas type: {type(transcript.semester_gpas)}")
+            if transcript.semester_gpas:
+                for key, val in transcript.semester_gpas.items():
+                    print(f"[UPLOAD DEBUG]   '{key}': {val}")
+            else:
+                print(f"[UPLOAD DEBUG] WARNING: semester_gpas is EMPTY!")
+            print(f"{'='*60}\n")
             
             # Create course records
             course_records = []
@@ -145,25 +196,26 @@ def upload_transcript(request):
         
         # Return created transcript
         response_serializer = TranscriptSerializer(transcript)
-        return Response(
-            {
-                'message': 'Transcript uploaded successfully',
-                'data': response_serializer.data,
-                'rules_applied': [
-                    'Removed E* courses (not counted toward major)',
-                    'Removed ** retaken attempts',
-                    'Removed Dropped courses',
-                    'Removed NP (No Pass) grades',
-                    'Removed W (Withdrawn) grades',
-                    'Registered Online courses marked as in_progress',
-                    'IP grades marked as in_progress',
-                    'S (Satisfactory) grades marked as completed',
-                    'Only completed & graded courses retained',
-                    'Latest valid attempt per course kept',
-                ],
-            },
-            status=status.HTTP_201_CREATED
-        )
+        response_data = {
+            'message': 'Transcript uploaded successfully',
+            'data': response_serializer.data,
+            'student_id': target_user.student_id,
+            'student_name': meta.get('name', ''),
+            'rules_applied': [
+                'Removed E* courses (not counted toward major)',
+                'Removed ** retaken attempts',
+                'Removed Dropped courses',
+                'Removed NP (No Pass) grades',
+                'Removed W (Withdrawn) grades',
+                'Registered Online courses marked as in_progress',
+                'IP grades marked as in_progress',
+                'S (Satisfactory) grades marked as completed',
+                'Only completed & graded courses retained',
+                'Latest valid attempt per course kept',
+            ],
+        }
+        
+        return Response(response_data, status=status.HTTP_201_CREATED)
     
     except Exception as e:
         import traceback
@@ -180,18 +232,34 @@ def upload_transcript(request):
 def get_transcript(request):
     """
     Get user's transcript with all course records.
+    For advisors: use student_id query param to get specific student's transcript.
+    For students: get their own transcript.
     """
     
+    user_type = getattr(request.user, 'user_type', 'student')
+    student_id = request.query_params.get('student_id')
+    
     try:
-        transcript = Transcript.objects.prefetch_related('courses').get(
-            user=request.user
-        )
+        if user_type == 'advisor' and student_id:
+            # Advisor requesting student's transcript
+            from accounts.models import User
+            student_user = User.objects.get(student_id=student_id)
+            transcript = Transcript.objects.prefetch_related('courses').get(user=student_user)
+        else:
+            # Student requesting their own transcript
+            transcript = Transcript.objects.prefetch_related('courses').get(user=request.user)
+        
         serializer = TranscriptSerializer(transcript)
         return Response(serializer.data)
     
     except Transcript.DoesNotExist:
         return Response(
             {'error': 'No transcript found. Please upload your transcript first.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    except User.DoesNotExist:
+        return Response(
+            {'error': f'Student with ID {student_id} not found.'},
             status=status.HTTP_404_NOT_FOUND
         )
 
@@ -202,10 +270,19 @@ def get_transcript_stats(request):
     """
     Get transcript statistics only (for dashboard cards).
     Uses deduplicated stats from course_json.
+    For advisors: use student_id query param.
     """
     
+    user_type = getattr(request.user, 'user_type', 'student')
+    student_id = request.query_params.get('student_id')
+    
     try:
-        transcript = Transcript.objects.get(user=request.user)
+        if user_type == 'advisor' and student_id:
+            from accounts.models import User
+            student_user = User.objects.get(student_id=student_id)
+            transcript = Transcript.objects.get(user=student_user)
+        else:
+            transcript = Transcript.objects.get(user=request.user)
         
         # Use stats from course_json (already deduplicated)
         if transcript.course_json and isinstance(transcript.course_json, dict) and 'stats' in transcript.course_json:
@@ -225,6 +302,15 @@ def get_transcript_stats(request):
                 'credits_earned': 0,
             }
         )
+    except User.DoesNotExist:
+        return Response(
+            {
+                'completed': 0,
+                'in_progress': 0,
+                'pending': 0,
+                'credits_earned': 0,
+            }
+        )
 
 
 @api_view(['GET'])
@@ -232,13 +318,22 @@ def get_transcript_stats(request):
 def get_transcript_json(request):
     """
     Get transcript as JSON representation for other tabs to use.
+    For advisors: use student_id query param.
     
     Returns the course_json field which contains structured data
     for Course Flow, Graduation Timeline, and other features.
     """
     
+    user_type = getattr(request.user, 'user_type', 'student')
+    student_id = request.query_params.get('student_id')
+    
     try:
-        transcript = Transcript.objects.get(user=request.user)
+        if user_type == 'advisor' and student_id:
+            from accounts.models import User
+            student_user = User.objects.get(student_id=student_id)
+            transcript = Transcript.objects.get(user=student_user)
+        else:
+            transcript = Transcript.objects.get(user=request.user)
         
         # Regenerate JSON if not exists or if requested
         if not transcript.course_json or request.query_params.get('refresh') == 'true':
@@ -252,6 +347,11 @@ def get_transcript_json(request):
             {'error': 'No transcript found. Please upload your transcript first.'},
             status=status.HTTP_404_NOT_FOUND
         )
+    except User.DoesNotExist:
+        return Response(
+            {'error': f'Student with ID {student_id} not found.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
 
 
 @api_view(['GET'])
@@ -259,6 +359,7 @@ def get_transcript_json(request):
 def get_gpa_calculator_data(request):
     """
     Get GPA calculator data from transcript.
+    For advisors: use student_id query param.
     
     Returns:
     - current_cgpa: Calculated from completed courses with letter grades
@@ -266,8 +367,16 @@ def get_gpa_calculator_data(request):
     - in_progress_courses: List of in-progress courses with details
     """
     
+    user_type = getattr(request.user, 'user_type', 'student')
+    student_id = request.query_params.get('student_id')
+    
     try:
-        transcript = Transcript.objects.get(user=request.user)
+        if user_type == 'advisor' and student_id:
+            from accounts.models import User
+            student_user = User.objects.get(student_id=student_id)
+            transcript = Transcript.objects.get(user=student_user)
+        else:
+            transcript = Transcript.objects.get(user=request.user)
         
         # Get or regenerate course JSON
         if not transcript.course_json:
@@ -389,7 +498,7 @@ def get_gpa_calculator_data(request):
             'in_progress_courses': in_progress_courses
         })
     
-    except Transcript.DoesNotExist:
+    except (Transcript.DoesNotExist, User.DoesNotExist):
         return Response({
             'current_cgpa': 0.0,
             'earned_credits': 0.0,
@@ -402,14 +511,35 @@ def get_gpa_calculator_data(request):
 def delete_transcript(request):
     """
     Delete user's transcript and all course records.
+    
+    For Advisors: Can delete student's transcript using ?student_id= parameter.
+    For Students: Deletes own transcript.
     """
     
+    # Check if advisor is trying to delete student's transcript
+    student_id_param = request.query_params.get('student_id')
+    
+    if student_id_param and hasattr(request.user, 'user_type') and request.user.user_type == 'advisor':
+        # Advisor deleting student's transcript
+        from accounts.models import User
+        
+        try:
+            target_user = User.objects.get(student_id=student_id_param)
+        except User.DoesNotExist:
+            return Response(
+                {'error': f'Student with ID {student_id_param} not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+    else:
+        # Student deleting own transcript or no student_id provided
+        target_user = request.user
+    
     try:
-        transcript = Transcript.objects.get(user=request.user)
+        transcript = Transcript.objects.get(user=target_user)
         transcript.delete()
         return Response(
             {'message': 'Transcript deleted successfully'},
-            status=status.HTTP_204_NO_CONTENT
+            status=status.HTTP_200_OK
         )
     
     except Transcript.DoesNotExist:

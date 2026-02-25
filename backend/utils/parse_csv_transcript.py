@@ -122,10 +122,9 @@ def _is_noise_text(text: str) -> bool:
     if LEGEND_RX.match(t):
         return True
     tl = t.lower()
-    if tl.startswith("semester :"):
-        return True
-    if tl.startswith("cumulative :"):
-        return True
+    if tl.startswith("semester :") or tl.startswith("cumulative :"):
+        # Don't filter these out - we need them for GPA parsing
+        return False
     if tl.startswith("academic standing"):
         return True
     return False
@@ -318,6 +317,103 @@ def _extract_meta_from_text(text: str) -> Dict[str, str]:
     return meta
 
 
+def _extract_semester_gpas_from_text(text: str) -> Dict[str, Any]:
+    """
+    Extract semester GPA/CGPA from lines like:
+    Semester :,,,,Acrs : ,14.00,,Ecrs : ,,7.00,,Qpts : ,,16.50,,,GPA : ,,,,2.36,,,,,,,,,
+    Cumulative : ,,,,Acrs : ,14.00,,Ecrs : ,,7.00,,Qpts : ,,16.50,,,CGPA : ,,,,2.36,,,,,,,,,
+    
+    Returns dict mapping term to GPA data:
+    {"Fall 2022": {"gpa": 2.36, "cgpa": 2.36, "credits_attempted": 14.0, "credits_earned": 7.0}}
+    """
+    try:
+        semester_gpas = {}
+        lines = text.splitlines() if text else []
+        
+        print(f"\n[PARSER DEBUG - START] _extract_semester_gpas_from_text called")
+        print(f"[PARSER DEBUG] Text length: {len(text) if text else 0} chars")
+        print(f"[PARSER DEBUG] Number of lines: {len(lines)}")
+        
+        current_term = None
+        semester_data = {}
+        
+        for i, line in enumerate(lines):
+            line_clean = line.strip()
+            
+            # Detect term headers (e.g., "Fall 2022", "Spring 2023")
+            term_match = TERM_RX.search(line_clean)
+            if term_match:
+                # Save previous term data if exists
+                if current_term and semester_data:
+                    semester_gpas[current_term] = semester_data.copy()
+                    print(f"[PARSER DEBUG] Saved term '{current_term}': {semester_data}")
+                    semester_data = {}
+                
+                # Set new current term
+                season = term_match.group(1).title()
+                year = term_match.group(2)
+                current_term = f"{season} {year}"
+                print(f"[PARSER DEBUG] Found new term at line {i}: '{current_term}'")
+                continue
+            
+            # Parse Semester GPA line
+            if line_clean.lower().startswith('semester :'):
+                print(f"[PARSER DEBUG] Found 'Semester :' line at {i}: {line[:100]}")
+                # Extract GPA value
+                # Pattern: ...GPA : ,,,,2.36,...
+                gpa_match = re.search(r'GPA\s*:\s*,*\s*(\d+\.\d+)', line, re.I)
+                if gpa_match:
+                    semester_data['gpa'] = float(gpa_match.group(1))
+                    print(f"[PARSER DEBUG]   Extracted GPA: {gpa_match.group(1)}")
+                else:
+                    print(f"[PARSER DEBUG]   WARNING: GPA not found in line")
+                
+                # Extract attempted credits (Acrs)
+                acrs_match = re.search(r'Acrs\s*:\s*,*\s*(\d+\.\d+)', line, re.I)
+                if acrs_match:
+                    semester_data['credits_attempted'] = float(acrs_match.group(1))
+                
+                # Extract earned credits (Ecrs)
+                ecrs_match = re.search(r'Ecrs\s*:\s*,*\s*(\d+\.\d+)', line, re.I)
+                if ecrs_match:
+                    semester_data['credits_earned'] = float(ecrs_match.group(1))
+            
+            # Parse Cumulative CGPA line
+            elif line_clean.lower().startswith('cumulative :'):
+                # Extract CGPA value
+                cgpa_match = re.search(r'CGPA\s*:\s*,*\s*(\d+\.\d+)', line, re.I)
+                if cgpa_match:
+                    semester_data['cgpa'] = float(cgpa_match.group(1))
+                    print(f"[PARSER DEBUG] Found 'Cumulative :' - CGPA: {cgpa_match.group(1)}")
+        
+        # Save last term data
+        if current_term and semester_data:
+            semester_gpas[current_term] = semester_data
+            print(f"[PARSER DEBUG] Saved final term '{current_term}': {semester_data}")
+        
+        print(f"\n{'='*60}")
+        print(f"[PARSER DEBUG] Extracting semester GPAs from CSV text")
+        print(f"[PARSER DEBUG] Total lines in text: {len(lines)}")
+        print(f"[PARSER DEBUG] Extracted {len(semester_gpas)} semester entries:")
+        for term, data in semester_gpas.items():
+            print(f"[PARSER DEBUG]   '{term}': GPA={data.get('gpa', 'N/A')}, CGPA={data.get('cgpa', 'N/A')}")
+        
+        if not semester_gpas:
+            print(f"[PARSER DEBUG] WARNING: NO semester GPAs extracted! Check CSV format.")
+            print(f"[PARSER DEBUG] First 10 lines of text:")
+            for i, line in enumerate(lines[:10]):
+                print(f"[PARSER DEBUG]   {i}: {line[:100]}")
+        print(f"{'='*60}\n")
+        
+        return semester_gpas
+    
+    except Exception as e:
+        print(f"[PARSER ERROR] Exception in _extract_semester_gpas_from_text: {e}")
+        import traceback
+        traceback.print_exc()
+        return {}
+
+
 # ---------- transfer helpers ----------
 def _rows_from_transfer_tabular(df: pd.DataFrame) -> Optional[pd.DataFrame]:
     """Build rows from a tabular transfer section if present."""
@@ -407,6 +503,10 @@ def load_transcript_csv_with_meta(path_or_buf) -> Tuple[pd.DataFrame, Dict[str, 
     df_tab = _try_read_tabular_with_seps(path_or_buf)
     text = _read_text(path_or_buf)
     meta = _extract_meta_from_text(text)
+    
+    # Extract semester GPAs
+    semester_gpas = _extract_semester_gpas_from_text(text)
+    meta['semester_gpas'] = semester_gpas
 
     # --- Collect transfer entries from free text anywhere in the file ---
     xfer_map: Dict[str, Dict[str, Any]] = {}

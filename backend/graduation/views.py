@@ -29,9 +29,27 @@ class SemesterTimelineView(generics.RetrieveAPIView):
     def get(self, request, *args, **kwargs):
         user = request.user
         
+        # Support advisor context with student_id parameter
+        student_id_param = request.query_params.get('student_id')
+        
+        if student_id_param and hasattr(user, 'user_type') and user.user_type == 'advisor':
+            # Advisor viewing student's timeline
+            from accounts.models import User
+            
+            try:
+                target_user = User.objects.get(student_id=student_id_param)
+            except User.DoesNotExist:
+                return Response(
+                    {"error": f"Student with ID {student_id_param} not found"},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+        else:
+            # Student viewing own timeline
+            target_user = user
+        
         # Get transcript
         try:
-            transcript = Transcript.objects.get(user=user)
+            transcript = Transcript.objects.get(user=target_user)
         except Transcript.DoesNotExist:
             return Response(
                 {"error": "No transcript found. Please upload your transcript first."},
@@ -133,11 +151,37 @@ class SemesterTimelineView(generics.RetrieveAPIView):
             semesters[semester_key]['semester'] = semester
         
         # Calculate GPA for each semester
+        # Prefer actual semester GPAs from transcript CSV, fall back to calculated
+        semester_gpas = transcript.semester_gpas or {}
+        print(f"\n{'='*60}")
+        print(f"[GPA DEBUG] Transcript ID: {transcript.id}, User: {transcript.user.student_id}")
+        print(f"[GPA DEBUG] semester_gpas type: {type(semester_gpas)}")
+        print(f"[GPA DEBUG] semester_gpas content: {semester_gpas}")
+        print(f"[GPA DEBUG] semester_gpas is empty: {not semester_gpas}")
+        print(f"[GPA DEBUG] Available semester keys in timeline: {list(semesters.keys())}")
+        
+        if semester_gpas:
+            print(f"[GPA DEBUG] Semester keys in semester_gpas: {list(semester_gpas.keys())}")
+            for key in semester_gpas.keys():
+                print(f"[GPA DEBUG]   '{key}': {semester_gpas[key]}")
+        else:
+            print(f"[GPA DEBUG] WARNING: semester_gpas is empty! Will use calculated GPAs.")
+        print(f"{'='*60}\n")
+        
         for semester_key, data in semesters.items():
-            if data['grades']:
-                data['gpa'] = self._calculate_gpa(data['grades'])
+            # Try to get actual GPA from transcript first
+            if semester_key in semester_gpas and semester_gpas[semester_key].get('gpa'):
+                actual_gpa = semester_gpas[semester_key]['gpa']
+                data['gpa'] = actual_gpa
+                print(f"[GPA DEBUG] ✓ Using ACTUAL GPA for '{semester_key}': {actual_gpa}")
+            elif data['grades']:
+                # Fall back to calculated GPA if not available in transcript
+                calculated_gpa = self._calculate_gpa(data['grades'])
+                data['gpa'] = calculated_gpa
+                print(f"[GPA DEBUG] ✗ Using CALCULATED GPA for '{semester_key}': {calculated_gpa} (not found in semester_gpas)")
             else:
                 data['gpa'] = None
+                print(f"[GPA DEBUG] - No GPA for '{semester_key}' (no grades)")
         
         # Determine current semester to properly set semester status
         # Semester status should be based on time, not individual course status
@@ -407,9 +451,27 @@ class SmartStudyPlanView(generics.GenericAPIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
+        # Support advisor context with student_id parameter
+        student_id_param = request.query_params.get('student_id')
+        
+        if student_id_param and hasattr(user, 'user_type') and user.user_type == 'advisor':
+            # Advisor generating plan for student
+            from accounts.models import User
+            
+            try:
+                target_user = User.objects.get(student_id=student_id_param)
+            except User.DoesNotExist:
+                return Response(
+                    {"error": f"Student with ID {student_id_param} not found"},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+        else:
+            # Student generating own plan
+            target_user = user
+        
         # Get transcript
         try:
-            transcript = Transcript.objects.get(user=user)
+            transcript = Transcript.objects.get(user=target_user)
         except Transcript.DoesNotExist:
             return Response(
                 {"error": "No transcript found"},

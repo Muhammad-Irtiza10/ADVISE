@@ -205,39 +205,84 @@ def get_flowchart_data(request):
     - Adds transferred courses not in schedule to courses list
     - Overwrites year/semester for non-transferred courses based on term taken
     - Keeps transferred courses in their schedule positions
+    
+    Supports advisor context with ?student_id= parameter.
     """
     try:
-        # Get user's major
-        if not request.user.program:
+        # Support advisor context with student_id parameter
+        student_id_param = request.query_params.get('student_id')
+        
+        if student_id_param and hasattr(request.user, 'user_type') and request.user.user_type == 'advisor':
+            # Advisor viewing student's flowchart
+            from accounts.models import User
+            
+            try:
+                target_user = User.objects.get(student_id=student_id_param)
+            except User.DoesNotExist:
+                return Response(
+                    {'error': f'Student with ID {student_id_param} not found'},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+        else:
+            # Student viewing own flowchart
+            target_user = request.user
+        
+        # Get user's major (with advisor override support)
+        major_override = request.query_params.get('major_override')
+        
+        if major_override:
+            # Advisor has manually selected a major
+            major = major_override
+            print(f"[FLOWCHART DEBUG] Using advisor-selected major override: {major}")
+        elif not target_user.program:
+            print(f"[FLOWCHART ERROR] User {target_user.student_id} has no program assigned")
             return Response(
                 {'error': 'User has no program assigned. Please update your profile.'},
                 status=status.HTTP_400_BAD_REQUEST
             )
+        else:
+            major = target_user.program.code  # CS, CE, SE
         
-        major = request.user.program.code  # CS, CE, SE
+        print(f"[FLOWCHART DEBUG] User: {target_user.student_id}, Major: {major}")
         
         # Get user's academic year from transcript
-        academic_year = request.user.get_academic_year()
+        academic_year = target_user.get_academic_year()
+        
+        print(f"[FLOWCHART DEBUG] Academic year result: {academic_year}")
         
         if not academic_year:
+            # Try to get transcript directly for debugging
+            try:
+                transcript = Transcript.objects.get(user=target_user)
+                print(f"[FLOWCHART DEBUG] Transcript exists! Admitted term: {transcript.admitted_term}")
+                print(f"[FLOWCHART DEBUG] Transcript program: {transcript.program_name}")
+            except Transcript.DoesNotExist:
+                print(f"[FLOWCHART ERROR] No transcript found for user {target_user.student_id}")
+            
             return Response(
-                {'error': 'Cannot determine academic year. Please upload your transcript first.'},
+                {'error': f'Cannot determine academic year. Please upload your transcript first. (User: {target_user.student_id}, Has transcript: {hasattr(target_user, "transcript")})'},
                 status=status.HTTP_400_BAD_REQUEST
             )
         
         # Find the schedule for this major and academic year
         from .models import Schedule
         try:
+            print(f"[FLOWCHART DEBUG] Looking for schedule: major={major}, academic_year={academic_year}")
             schedule = Schedule.objects.get(academic_year=academic_year, major=major)
+            print(f"[FLOWCHART DEBUG] Found schedule: ID={schedule.id}")
         except Schedule.DoesNotExist:
+            # List all available schedules for debugging
+            all_schedules = Schedule.objects.all().values_list('major', 'academic_year', 'id')
+            print(f"[FLOWCHART ERROR] No schedule found for {major} {academic_year}")
+            print(f"[FLOWCHART DEBUG] Available schedules: {list(all_schedules)}")
             return Response(
-                {'error': f'No schedule found for {major} {academic_year}. Please contact administrator.'},
+                {'error': f'No schedule found for {major} {academic_year}. Please contact administrator. (Available: {list(all_schedules)})'},
                 status=status.HTTP_404_NOT_FOUND
             )
         
         # Get transcript data for statuses
         try:
-            transcript = Transcript.objects.get(user=request.user)
+            transcript = Transcript.objects.get(user=target_user)
             # Extract the 'rows' array from course_json if it exists (already deduplicated)
             if transcript.course_json and isinstance(transcript.course_json, dict):
                 transcript_data = transcript.course_json.get('rows', [])
@@ -288,13 +333,13 @@ def get_flowchart_data(request):
             if not code:
                 continue
                 
-            status = row.get('status', '').strip().lower()
+            course_status = row.get('status', '').strip().lower()
             grade = (row.get('grade') or '').strip().upper()
             term = (row.get('term') or '').strip()
             
             # Build mappings
-            if status:
-                status_mapping[code] = status
+            if course_status:
+                status_mapping[code] = course_status
             if grade:
                 grade_mapping[code] = grade
             if term:
@@ -306,7 +351,7 @@ def get_flowchart_data(request):
                     'code': code,
                     'title': row.get('course_title', ''),
                     'credits': row.get('credits'),
-                    'status': status or 'completed',
+                    'status': course_status or 'completed',
                     'grade': 'T',
                     'term': term,
                     'is_transferred': True

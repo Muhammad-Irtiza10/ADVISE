@@ -73,28 +73,42 @@ class User(AbstractUser):
             "2022-2023" for Spring 2023
             None if no transcript or can't parse
         """
-        # Get transcript if exists
-        if not hasattr(self, 'transcript'):
-            return None
-        
         try:
-            admitted_term = self.transcript.admitted_term
+            # Get transcript if exists
+            if not hasattr(self, 'transcript'):
+                print(f"[ACADEMIC_YEAR DEBUG] User {self.student_id} has no transcript attribute")
+                return None
+            
+            transcript = self.transcript
+            admitted_term = transcript.admitted_term
+            
+            print(f"[ACADEMIC_YEAR DEBUG] User {self.student_id}: admitted_term = '{admitted_term}'")
+            
             if not admitted_term:
+                print(f"[ACADEMIC_YEAR DEBUG] User {self.student_id}: admitted_term is empty")
                 return None
             
             # Parse "Fall 2022" or "Spring 2023"
             match = re.search(r'(Fall|Spring)\s+(\d{4})', admitted_term, re.IGNORECASE)
             if not match:
+                print(f"[ACADEMIC_YEAR DEBUG] User {self.student_id}: Could not parse admitted_term '{admitted_term}'")
                 return None
             
             semester = match.group(1).capitalize()
             year = int(match.group(2))
             
             if semester == 'Fall':
-                return f"{year}-{year + 1}"
+                academic_year = f"{year}-{year + 1}"
             else:  # Spring
-                return f"{year - 1}-{year}"
-        except:
+                academic_year = f"{year - 1}-{year}"
+            
+            print(f"[ACADEMIC_YEAR DEBUG] User {self.student_id}: Calculated academic year = '{academic_year}'")
+            return academic_year
+            
+        except Exception as e:
+            print(f"[ACADEMIC_YEAR ERROR] User {self.student_id}: Exception - {e}")
+            import traceback
+            traceback.print_exc()
             return None
     
     def __str__(self):

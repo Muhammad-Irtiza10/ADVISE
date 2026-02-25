@@ -175,8 +175,28 @@ def add_to_watchlist(request):
         "section_number": "001",
         "section_key": "2026SP-CSC 201-001"
     }
+    
+    For Advisors: Adds to student's watchlist if student_id is in query params.
+    For Students: Adds to own watchlist.
     """
-    user = request.user
+    # Support advisor context with student_id parameter
+    student_id_param = request.query_params.get('student_id')
+    
+    if student_id_param and hasattr(request.user, 'user_type') and request.user.user_type == 'advisor':
+        # Advisor adding to student's watchlist
+        from accounts.models import User
+        
+        try:
+            target_user = User.objects.get(student_id=student_id_param)
+        except User.DoesNotExist:
+            return Response(
+                {'error': f'Student with ID {student_id_param} not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+    else:
+        # Student adding to own watchlist
+        target_user = request.user
+    
     term = request.data.get('term')
     course_code = request.data.get('course_code')
     section_number = request.data.get('section_number')
@@ -190,7 +210,7 @@ def add_to_watchlist(request):
     
     # Check if already in watchlist
     watchlist_item, created = SeatWatchlist.objects.get_or_create(
-        user=user,
+        user=target_user,
         section_key=section_key,
         defaults={
             'term': term,
@@ -222,11 +242,30 @@ def remove_from_watchlist(request, section_key):
     Remove a section from the user's watchlist.
     
     DELETE /api/schedule/watchlist/remove/<section_key>/
+    
+    For Advisors: Removes from student's watchlist if student_id is in query params.
+    For Students: Removes from own watchlist.
     """
-    user = request.user
+    # Support advisor context with student_id parameter
+    student_id_param = request.query_params.get('student_id')
+    
+    if student_id_param and hasattr(request.user, 'user_type') and request.user.user_type == 'advisor':
+        # Advisor removing from student's watchlist
+        from accounts.models import User
+        
+        try:
+            target_user = User.objects.get(student_id=student_id_param)
+        except User.DoesNotExist:
+            return Response(
+                {'error': f'Student with ID {student_id_param} not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+    else:
+        # Student removing from own watchlist
+        target_user = request.user
     
     try:
-        watchlist_item = SeatWatchlist.objects.get(user=user, section_key=section_key)
+        watchlist_item = SeatWatchlist.objects.get(user=target_user, section_key=section_key)
         watchlist_item.delete()
         return Response(
             {'message': 'Removed from watchlist successfully'},
@@ -248,14 +287,49 @@ def get_watchlist(request):
     GET /api/schedule/watchlist/
     Query params:
         - term (optional): Filter by term (e.g., "2026SP")
-    """
-    user = request.user
-    term = request.query_params.get('term')
+        - student_id (optional, advisor only): Get specific student's watchlist
     
-    watchlist = SeatWatchlist.objects.filter(user=user)
+    For Advisors: Can view student's watchlist using ?student_id= parameter.
+    For Students: Views own watchlist.
+    """
+    # Support advisor context with student_id parameter
+    student_id_param = request.query_params.get('student_id')
+    
+    print(f"\n[WATCHLIST DEBUG] get_watchlist called")
+    print(f"[WATCHLIST DEBUG] Logged-in user: {request.user.email} (ID: {request.user.id})")
+    print(f"[WATCHLIST DEBUG] student_id parameter: {student_id_param}")
+    
+    if student_id_param and hasattr(request.user, 'user_type') and request.user.user_type == 'advisor':
+        # Advisor viewing student's watchlist
+        from accounts.models import User
+        
+        try:
+            target_user = User.objects.get(student_id=student_id_param)
+            print(f"[WATCHLIST DEBUG] Advisor mode: viewing student {target_user.email} (Student ID: {student_id_param})")
+        except User.DoesNotExist:
+            print(f"[WATCHLIST DEBUG] ERROR: Student with ID {student_id_param} not found")
+            return Response(
+                {'error': f'Student with ID {student_id_param} not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+    else:
+        # Student viewing own watchlist
+        target_user = request.user
+        print(f"[WATCHLIST DEBUG] Student mode: viewing own watchlist")
+    
+    term = request.query_params.get('term')
+    print(f"[WATCHLIST DEBUG] Target user: {target_user.email} (ID: {target_user.id})")
+    print(f"[WATCHLIST DEBUG] Term filter: {term}")
+    
+    watchlist = SeatWatchlist.objects.filter(user=target_user)
     
     if term:
         watchlist = watchlist.filter(term=term)
+    
+    print(f"[WATCHLIST DEBUG] Found {watchlist.count()} items in watchlist")
+    for item in watchlist:
+        print(f"[WATCHLIST DEBUG]   - {item.course_code} {item.section_number} ({item.term})")
+    print(f"[WATCHLIST DEBUG] Returning watchlist\n")
     
     serializer = SeatWatchlistSerializer(watchlist, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
