@@ -100,9 +100,18 @@ const GraduationTimeline = () => {
     try {
       setLoading(true);
       const token = localStorage.getItem("access_token");
+      const userType = localStorage.getItem("user_type");
+      const currentStudentId = localStorage.getItem("current_student_id");
+      
+      // Build query params for advisor
+      const queryParams = (userType === 'advisor' && currentStudentId) 
+        ? `?student_id=${currentStudentId}` 
+        : '';
+      
+      console.log("[TIMELINE] Fetching timeline data with params:", queryParams);
       
       const response = await axios.get(
-        `${API_BASE_URL}/graduation/semester-timeline/`,
+        `${API_BASE_URL}/graduation/semester-timeline/${queryParams}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -110,10 +119,19 @@ const GraduationTimeline = () => {
         }
       );
       
+      console.log("[TIMELINE] Response received:", response.data);
+      
+      // Log semester GPAs specifically
+      if (response.data.timeline) {
+        response.data.timeline.forEach((sem: any) => {
+          console.log(`[TIMELINE] ${sem.semester}: GPA = ${sem.gpa}`);
+        });
+      }
+      
       setTimelineData(response.data);
       setError(null);
     } catch (err: any) {
-      console.error("Error fetching timeline:", err);
+      console.error("[TIMELINE] Error fetching timeline:", err);
       setError(
         err.response?.data?.error || 
         "Failed to load graduation timeline. Please make sure you have uploaded your transcript."
@@ -144,9 +162,16 @@ const GraduationTimeline = () => {
 
       // Use predicted graduation term or default to next term
       const predictedTerm = timelineData?.graduation_prediction.predicted_graduation || "Spring 2026";
+      
+      // Build query params for advisor
+      const userType = localStorage.getItem("user_type");
+      const currentStudentId = localStorage.getItem("current_student_id");
+      const queryParams = (userType === 'advisor' && currentStudentId) 
+        ? `?student_id=${currentStudentId}` 
+        : '';
 
       const response = await axios.post(
-        `${API_BASE_URL}/graduation/smart-study-plan/`,
+        `${API_BASE_URL}/graduation/smart-study-plan/${queryParams}`,
         { term: predictedTerm },
         {
           headers: {

@@ -28,7 +28,12 @@ import {
   Upload,
   AlertCircle,
   CheckCircle,
-  XCircle
+  XCircle,
+  UserPlus,
+  Home,
+  Plane,
+  Plus,
+  Download
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -73,6 +78,35 @@ const BookingManagement = () => {
   const [rejectionReason, setRejectionReason] = useState("");
   const [meetingNotes, setMeetingNotes] = useState("");
   const [notesFile, setNotesFile] = useState<File | null>(null);
+  
+  // Additional dialogs
+  const [showCancelDialog, setShowCancelDialog] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  
+  // Book for Student state
+  const [bookStudentName, setBookStudentName] = useState("");
+  const [bookStudentEmail, setBookStudentEmail] = useState("");
+  const [bookStudentId, setBookStudentId] = useState("");
+  const [bookDate, setBookDate] = useState("");
+  const [bookTime, setBookTime] = useState("");
+  const [bookDuration, setBookDuration] = useState("30");
+  const [bookLocation, setBookLocation] = useState("online");
+  const [bookReason, setBookReason] = useState("");
+  const [additionalEmails, setAdditionalEmails] = useState<string[]>([]);
+  const [newEmail, setNewEmail] = useState("");
+  
+  // Working Hours state
+  const [startTime, setStartTime] = useState("09:00");
+  const [endTime, setEndTime] = useState("16:00");
+  const [hoursLocked, setHoursLocked] = useState(false);
+  
+  // Leave Management state
+  const [leaveStartDate, setLeaveStartDate] = useState("");
+  const [leaveEndDate, setLeaveEndDate] = useState("");
+  const [leaveReason, setLeaveReason] = useState("");
+  const [substituteAdvisorId, setSubstituteAdvisorId] = useState<number | null>(null);
+  const [leaveProof, setLeaveProof] = useState<File | null>(null);
+  const [leaves, setLeaves] = useState<any[]>([]);
 
   const API_BASE = "http://localhost:8000/api";
 
@@ -301,24 +335,274 @@ const BookingManagement = () => {
     }
   };
 
+  const handleCancelAppointment = async () => {
+    if (!selectedAppointment || !cancelReason.trim()) {
+      toast({
+        title: "Missing Information",
+        description: "Please provide a cancellation reason",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const token = localStorage.getItem("access_token");
+      const response = await fetch(
+        `${API_BASE}/advising/advisor/appointments/${selectedAppointment.id}/cancel/`,
+        {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ reason: cancelReason }),
+        }
+      );
+
+      if (response.ok) {
+        toast({
+          title: "Cancelled",
+          description: "Appointment cancelled successfully",
+        });
+        setShowCancelDialog(false);
+        setCancelReason("");
+        fetchAppointments();
+      } else {
+        toast({
+          title: "Error",
+          description: "Failed to cancel appointment",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error("Error cancelling appointment:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleBookForStudent = async () => {
+    if (!bookStudentEmail|| !bookDate || !bookTime || !bookReason.trim()) {
+      toast({
+        title: "Missing Information",
+        description: "Please fill in all required fields",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const token = localStorage.getItem("access_token");
+      const response = await fetch(
+        `${API_BASE}/advising/advisor/book-for-student/`,
+        {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            student_name: bookStudentName,
+            student_id: bookStudentId,
+            student_email: bookStudentEmail,
+            date: bookDate,
+            time: bookTime,
+            duration: parseInt(bookDuration),
+            location: bookLocation,
+            reason: bookReason,
+            additional_students: additionalEmails,
+          }),
+        }
+      );
+
+      if (response.ok) {
+        toast({
+          title: "Success",
+          description: "Appointment booked for student successfully!",
+        });
+        // Reset form
+        setBookStudentName("");
+        setBookStudentEmail("");
+        setBookStudentId("");
+        setBookDate("");
+        setBookTime("");
+        setBookReason("");
+        setAdditionalEmails([]);
+        fetchAppointments();
+      } else {
+        const error = await response.json();
+        toast({
+          title: "Booking Failed",
+          description: error.error || "Unable to book appointment",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error("Error booking for student:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveWorkingHours = async () => {
+    setLoading(true);
+    try {
+      const token = localStorage.getItem("access_token");
+      const response = await fetch(
+        `${API_BASE}/advising/advisor/settings/`,
+        {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            start_time: startTime,
+            end_time: endTime,
+            lock: hoursLocked,
+          }),
+        }
+      );
+
+      if (response.ok) {
+        toast({
+          title: "Success",
+          description: "Working hours saved successfully!",
+        });
+      } else {
+        const error = await response.json();
+        toast({
+          title: "Error",
+          description: error.error || "Failed to save working hours",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error("Error saving working hours:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleApplyLeave = async () => {
+    if (!leaveStartDate || !leaveEndDate || !leaveReason.trim()) {
+      toast({
+        title: "Missing Information",
+        description: "Please fill in all required fields",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const token = localStorage.getItem("access_token");
+      const formData = new FormData();
+      formData.append("start_date", leaveStartDate);
+      formData.append("end_date", leaveEndDate);
+      formData.append("reason", leaveReason);
+      if (substituteAdvisorId) {
+        formData.append("substitute_advisor_id", substituteAdvisorId.toString());
+      }
+      if (leaveProof) {
+        formData.append("proof_document", leaveProof);
+      }
+
+      const response = await fetch(
+        `${API_BASE}/advising/advisor/leaves/`,
+        {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+          },
+          body: formData,
+        }
+      );
+
+      if (response.ok) {
+        toast({
+          title: "Success",
+          description: "Leave application submitted successfully!",
+        });
+        // Reset form
+        setLeaveStartDate("");
+        setLeaveEndDate("");
+        setLeaveReason("");
+        setLeaveProof(null);
+        fetchLeaves();
+      } else {
+        const error = await response.json();
+        toast({
+          title: "Error",
+          description: error.error || "Failed to submit leave application",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error("Error applying leave:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchLeaves = async () => {
+    try {
+      const token = localStorage.getItem("access_token");
+      const response = await fetch(`${API_BASE}/advising/advisor/leaves/`, {
+        headers: {
+          "Authorization": `Bearer ${token}`,
+        },
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setLeaves(data);
+      }
+    } catch (error) {
+      console.error("Error fetching leaves:", error);
+    }
+  };
+
+  const addAdditionalEmail = () => {
+    if (newEmail.trim() && newEmail.includes('@')) {
+      setAdditionalEmails([...additionalEmails, newEmail.trim()]);
+      setNewEmail("");
+    } else {
+      toast({
+        title: "Invalid Email",
+        description: "Please enter a valid email address",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const removeAdditionalEmail = (index: number) => {
+    setAdditionalEmails(additionalEmails.filter((_, i) => i !== index));
+  };
+
   const getStatusBadge = (status: string) => {
-    const variants: Record<string, { variant: "default" | "secondary" | "destructive" | "outline", icon: any }> = {
-      pending: { variant: "outline", icon: AlertCircle },
-      reschedule_pending: { variant: "outline", icon: AlertCircle },
-      confirmed: { variant: "default", icon: CheckCircle },
-      completed: { variant: "secondary", icon: CheckCircle },
-      cancelled: { variant: "destructive", icon: XCircle },
-      rejected: { variant: "destructive", icon: XCircle },
-      absent: { variant: "destructive", icon: XCircle },
+    // Color-coded badges matching Streamlit app
+    const variants: Record<string, { color: string, icon: any, label: string }> = {
+      pending: { color: "bg-orange-100 text-orange-800 border-orange-300", icon: AlertCircle, label: "PENDING" },
+      reschedule_pending: { color: "bg-orange-100 text-orange-800 border-orange-300", icon: AlertCircle, label: "RESCHEDULE PENDING" },
+      confirmed: { color: "bg-green-100 text-green-800 border-green-300", icon: CheckCircle, label: "CONFIRMED" },
+      pending_attendance: { color: "bg-purple-100 text-purple-800 border-purple-300", icon: Clock, label: "PENDING ATTENDANCE" },
+      completed: { color: "bg-blue-100 text-blue-800 border-blue-300", icon: CheckCircle, label: "COMPLETED" },
+      cancelled: { color: "bg-red-100 text-red-800 border-red-300", icon: XCircle, label: "CANCELLED" },
+      rejected: { color: "bg-red-100 text-red-800 border-red-300", icon: XCircle, label: "REJECTED" },
+      absent: { color: "bg-red-100 text-red-800 border-red-300", icon: XCircle, label: "ABSENT" },
+      no_show: { color: "bg-red-100 text-red-800 border-red-300", icon: XCircle, label: "NO SHOW" },
     };
     
     const config = variants[status] || variants.pending;
     const Icon = config.icon;
     
     return (
-      <Badge variant={config.variant} className="gap-1">
+      <Badge className={`gap-1 ${config.color} border`}>
         <Icon className="w-3 h-3" />
-        {status.replace('_', ' ').toUpperCase()}
+        {config.label}
       </Badge>
     );
   };
@@ -371,11 +655,14 @@ const BookingManagement = () => {
 
       {/* Main Content Tabs */}
       <Tabs defaultValue="pending" className="w-full">
-        <TabsList>
+        <TabsList className="grid grid-cols-7 lg:grid-cols-7">
           <TabsTrigger value="pending">Pending ({stats.pending})</TabsTrigger>
-          <TabsTrigger value="confirmed">Confirmed ({confirmedAppointments.length})</TabsTrigger>
-          <TabsTrigger value="past">Past ({pastAppointments.length})</TabsTrigger>
-          <TabsTrigger value="schedule">Schedule Settings</TabsTrigger>
+          <TabsTrigger value="confirmed">Confirmed</TabsTrigger>
+          <TabsTrigger value="past">Past</TabsTrigger>
+          <TabsTrigger value="book">Book Student</TabsTrigger>
+          <TabsTrigger value="hours">Hours</TabsTrigger>
+          <TabsTrigger value="leave">Leave</TabsTrigger>
+          <TabsTrigger value="schedule">Schedule</TabsTrigger>
         </TabsList>
 
         {/* Pending Requests Tab */}
@@ -518,28 +805,41 @@ const BookingManagement = () => {
                         
                         <Separator />
                         
-                        <div className="flex gap-2">
+                        <div className="flex flex-col gap-2">
+                          <div className="flex gap-2">
+                            <Button
+                              onClick={() => {
+                                setSelectedAppointment(apt);
+                                setShowCompleteDialog(true);
+                              }}
+                              variant="default"
+                              className="flex-1"
+                            >
+                              <CheckCircle className="w-4 h-4 mr-2" />
+                              Mark Completed
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              onClick={() => {
+                                setSelectedAppointment(apt);
+                                setShowAbsentDialog(true);
+                              }}
+                              className="flex-1"
+                            >
+                              <XCircle className="w-4 h-4 mr-2" />
+                              Mark Absent
+                            </Button>
+                          </div>
                           <Button
+                            variant="outline"
                             onClick={() => {
                               setSelectedAppointment(apt);
-                              setShowCompleteDialog(true);
+                              setShowCancelDialog(true);
                             }}
-                            variant="default"
-                            className="flex-1"
+                            className="w-full border-orange-500 text-orange-600 hover:bg-orange-50"
                           >
-                            <CheckCircle className="w-4 h-4 mr-2" />
-                            Mark Completed
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            onClick={() => {
-                              setSelectedAppointment(apt);
-                              setShowAbsentDialog(true);
-                            }}
-                            className="flex-1"
-                          >
-                            <XCircle className="w-4 h-4 mr-2" />
-                            Mark Absent
+                            <X className="w-4 h-4 mr-2" />
+                            Cancel Appointment
                           </Button>
                         </div>
                       </CardContent>
@@ -649,7 +949,331 @@ const BookingManagement = () => {
             </CardContent>
           </Card>
         </TabsContent>
+
+        {/* Book for Student Tab */}
+        <TabsContent value="book" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <UserPlus className="w-5 h-5" />
+                Book Appointment for Student
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Student Name *</Label>
+                    <Input
+                      placeholder="John Doe"
+                      value={bookStudentName}
+                      onChange={(e) => setBookStudentName(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Student ID</Label>
+                    <Input
+                      placeholder="2023001234"
+                      value={bookStudentId}
+                      onChange={(e) => setBookStudentId(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Student Email *</Label>
+                  <Input
+                    type="email"
+                    placeholder="student@aurak.ac.ae"
+                    value={bookStudentEmail}
+                    onChange={(e) => setBookStudentEmail(e.target.value)}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Date *</Label>
+                    <Input
+                      type="date"
+                      value={bookDate}
+                      onChange={(e) => setBookDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Time *</Label>
+                    <Input
+                      type="time"
+                      value={bookTime}
+                      onChange={(e) => setBookTime(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Duration (minutes)</Label>
+                    <Input
+                      type="number"
+                      value={bookDuration}
+                      onChange={(e) => setBookDuration(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Location</Label>
+                    <Input
+                      placeholder="K-136, Building K"
+                      value={bookLocation}
+                      onChange={(e) => setBookLocation(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Reason *</Label>
+                  <Textarea
+                    placeholder="Academic planning, course selection..."
+                    value={bookReason}
+                    onChange={(e) => setBookReason(e.target.value)}
+                    rows={3}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Additional Students (Optional)</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      type="email"
+                      placeholder="colleague@aurak.ac.ae"
+                      value={newEmail}
+                      onChange={(e) => setNewEmail(e.target.value)}
+                      onKeyPress={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addAdditionalEmail();
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={addAdditionalEmail}
+                    >
+                      <Plus className="w-4 h-4" />
+                    </Button>
+                  </div>
+                  {additionalEmails.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      {additionalEmails.map((email, index) => (
+                        <Badge key={index} variant="secondary" className="gap-1">
+                          {email}
+                          <button
+                            onClick={() => removeAdditionalEmail(index)}
+                            className="ml-1 hover:text-destructive"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <Button
+                  onClick={handleBookForStudent}
+                  disabled={loading || !bookStudentEmail || !bookDate || !bookTime || !bookReason.trim()}
+                  className="w-full"
+                  size="lg"
+                >
+                  {loading ? "Booking..." : "Book Appointment"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Working Hours Tab */}
+        <TabsContent value="hours" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Clock className="w-5 h-5" />
+                Configure Working Hours
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Set your default working hours for student appointments
+                </p>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Start Time</Label>
+                    <Input
+                      type="time"
+                      value={startTime}
+                      onChange={(e) => setStartTime(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>End Time</Label>
+                    <Input
+                      type="time"
+                      value={endTime}
+                      onChange={(e) => setEndTime(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <input
+                    type="checkbox"
+                    id="lock-hours"
+                    checked={hoursLocked}
+                    onChange={(e) => setHoursLocked(e.target.checked)}
+                    className="w-4 h-4"
+                  />
+                  <Label htmlFor="lock-hours" className="cursor-pointer">
+                    Lock hours for this week (prevent changes)
+                  </Label>
+                </div>
+
+                <Button
+                  onClick={handleSaveWorkingHours}
+                  disabled={loading}
+                  className="w-full"
+                >
+                  {loading ? "Saving..." : "Save Working Hours"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Leave Management Tab */}
+        <TabsContent value="leave" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Plane className="w-5 h-5" />
+                Apply for Leave
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Start Date *</Label>
+                    <Input
+                      type="date"
+                      value={leaveStartDate}
+                      onChange={(e) => setLeaveStartDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>End Date *</Label>
+                    <Input
+                      type="date"
+                      value={leaveEndDate}
+                      onChange={(e) => setLeaveEndDate(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Reason *</Label>
+                  <Textarea
+                    placeholder="Medical leave, personal reasons..."
+                    value={leaveReason}
+                    onChange={(e) => setLeaveReason(e.target.value)}
+                    rows={3}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Proof Document (Optional)</Label>
+                  <Input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg"
+                    onChange={(e) => setLeaveProof(e.target.files?.[0] || null)}
+                    className="cursor-pointer"
+                  />
+                </div>
+
+                <Button
+                  onClick={handleApplyLeave}
+                  disabled={loading || !leaveStartDate || !leaveEndDate || !leaveReason.trim()}
+                  className="w-full"
+                  size="lg"
+                >
+                  {loading ? "Submitting..." : "Submit Leave Application"}
+                </Button>
+
+                <Separator className="my-6" />
+
+                <div>
+                  <h3 className="text-lg font-semibold mb-3">Leave History</h3>
+                  {leaves.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No leave applications</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {leaves.map((leave: any) => (
+                        <Card key={leave.id}>
+                          <CardContent className="p-4">
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <p className="font-medium">
+                                  {format(new Date(leave.start_date), "MMM dd")} - {format(new Date(leave.end_date), "MMM dd, yyyy")}
+                                </p>
+                                <p className="text-sm text-muted-foreground">{leave.reason}</p>
+                              </div>
+                              <Badge variant={leave.status === 'approved' ? 'default' : 'secondary'}>
+                                {leave.status}
+                              </Badge>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
       </Tabs>
+
+      {/* Cancel Dialog */}
+      <Dialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cancel Appointment?</DialogTitle>
+            <DialogDescription>
+              Provide a reason for cancellation. The student will be notified.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <Textarea
+              placeholder="Reason for cancellation..."
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              rows={3}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowCancelDialog(false)}>
+              Keep Appointment
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleCancelAppointment}
+              disabled={loading || !cancelReason.trim()}
+            >
+              {loading ? "Cancelling..." : "Cancel Appointment"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Approve Dialog */}
       <Dialog open={showApproveDialog} onOpenChange={setShowApproveDialog}>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,7 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [userType, setUserType] = useState<'student' | 'advisor'>('student');
 
   // Form data
   const [formData, setFormData] = useState({
@@ -29,6 +30,11 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
     confirmPassword: "",
     program: "",
     yearOfStudy: "",
+    // Advisor-specific fields
+    department: "",
+    officeLocation: "",
+    bio: "",
+    assignedMajors: [] as string[],
   });
 
   const [otp, setOtp] = useState("");
@@ -37,6 +43,33 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
     { id: "CE", name: "Computer Engineering" },
     { id: "SE", name: "Software Engineering" },
   ]);
+
+  // Reset form when modal closes
+  useEffect(() => {
+    if (!open) {
+      // Reset all state when modal is closed
+      setStep('register');
+      setUserType('student');
+      setFormData({
+        firstName: "",
+        lastName: "",
+        email: "",
+        studentId: "",
+        password: "",
+        confirmPassword: "",
+        program: "",
+        yearOfStudy: "",
+        department: "",
+        officeLocation: "",
+        bio: "",
+        assignedMajors: [],
+      });
+      setOtp("");
+      setLoading(false);
+      setShowPassword(false);
+      setShowConfirmPassword(false);
+    }
+  }, [open]);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,21 +93,34 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
     setLoading(true);
     
     try {
-      // TODO: Call backend API to register and send OTP
+      // Prepare registration data based on user type
+      const registrationData: any = {
+        email: formData.email,
+        password: formData.password,
+        first_name: formData.firstName,
+        last_name: formData.lastName,
+        user_type: userType,
+      };
+
+      if (userType === 'student') {
+        registrationData.student_id = formData.studentId;
+        registrationData.program = formData.program;
+        registrationData.year_of_study = parseInt(formData.yearOfStudy);
+      } else {
+        // Advisor-specific fields
+        registrationData.department = formData.department;
+        registrationData.office_location = formData.officeLocation || 'K-136, Building K';
+        registrationData.bio = formData.bio;
+        registrationData.assigned_majors = formData.assignedMajors;
+      }
+
+      // Call backend API to register
       const response = await fetch('http://localhost:8000/api/auth/register/', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          email: formData.email,
-          password: formData.password,
-          first_name: formData.firstName,
-          last_name: formData.lastName,
-          student_id: formData.studentId,
-          program: formData.program,
-          year_of_study: parseInt(formData.yearOfStudy),
-        }),
+        body: JSON.stringify(registrationData),
       });
 
       if (response.ok) {
@@ -135,21 +181,10 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
         toast.success("Account Verified Successfully!", {
           description: "You can now log in to your account."
         });
+        
+        // Close modal (useEffect will handle form reset)
         onOpenChange(false);
         onSuccess();
-        // Reset form
-        setStep('register');
-        setFormData({
-          firstName: "",
-          lastName: "",
-          email: "",
-          studentId: "",
-          password: "",
-          confirmPassword: "",
-          program: "",
-          yearOfStudy: "",
-        });
-        setOtp("");
       } else {
         const error = await response.json();
         toast.error("Verification Failed", {
@@ -182,6 +217,25 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
 
         {step === 'register' ? (
           <form onSubmit={handleRegister} className="space-y-4 mt-4">
+            {/* User Type Selection */}
+            <div className="space-y-2">
+              <Label>I am registering as</Label>
+              <Select value={userType} onValueChange={(value: 'student' | 'advisor') => setUserType(value)}>
+                <SelectTrigger className="bg-secondary/50">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="student">Student</SelectItem>
+                  <SelectItem value="advisor">Advisor</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {userType === 'advisor' 
+                  ? "Register as an advisor to provide academic advising and manage appointments with students."
+                  : "Register as a student to book advisor appointments and manage your academic schedule."}
+              </p>
+            </div>
+
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="firstName">First Name</Label>
@@ -211,57 +265,129 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
                 id="email"
                 type="email"
                 required
-                placeholder="student@aurak.ac.ae"
+                placeholder={userType === 'advisor' ? "advisor@aurak.ac.ae" : "student@aurak.ac.ae"}
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 className="bg-secondary/50"
               />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="studentId">Student ID</Label>
-              <Input
-                id="studentId"
-                required
-                placeholder="20XX00XXXX"
-                value={formData.studentId}
-                onChange={(e) => setFormData({ ...formData, studentId: e.target.value })}
-                className="bg-secondary/50"
-              />
-            </div>
+            {/* Student-specific fields */}
+            {userType === 'student' && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="studentId">Student ID</Label>
+                  <Input
+                    id="studentId"
+                    required
+                    placeholder="20XX00XXXX"
+                    value={formData.studentId}
+                    onChange={(e) => setFormData({ ...formData, studentId: e.target.value })}
+                    className="bg-secondary/50"
+                  />
+                </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="program">Program</Label>
-                <Select value={formData.program} onValueChange={(value) => setFormData({ ...formData, program: value })}>
-                  <SelectTrigger className="bg-secondary/50">
-                    <SelectValue placeholder="Select program" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {programs.map((prog) => (
-                      <SelectItem key={prog.id} value={prog.id}>
-                        {prog.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="program">Program</Label>
+                    <Select value={formData.program} onValueChange={(value) => setFormData({ ...formData, program: value })}>
+                      <SelectTrigger className="bg-secondary/50">
+                        <SelectValue placeholder="Select program" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {programs.map((prog) => (
+                          <SelectItem key={prog.id} value={prog.id}>
+                            {prog.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="yearOfStudy">Year of Study</Label>
-                <Select value={formData.yearOfStudy} onValueChange={(value) => setFormData({ ...formData, yearOfStudy: value })}>
-                  <SelectTrigger className="bg-secondary/50">
-                    <SelectValue placeholder="Select year" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="1">Year 1</SelectItem>
-                    <SelectItem value="2">Year 2</SelectItem>
-                    <SelectItem value="3">Year 3</SelectItem>
-                    <SelectItem value="4">Year 4</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="yearOfStudy">Year of Study</Label>
+                    <Select value={formData.yearOfStudy} onValueChange={(value) => setFormData({ ...formData, yearOfStudy: value })}>
+                      <SelectTrigger className="bg-secondary/50">
+                        <SelectValue placeholder="Select year" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="1">Year 1</SelectItem>
+                        <SelectItem value="2">Year 2</SelectItem>
+                        <SelectItem value="3">Year 3</SelectItem>
+                        <SelectItem value="4">Year 4</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* Advisor-specific fields */}
+            {userType === 'advisor' && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="department">Department</Label>
+                  <Input
+                    id="department"
+                    required
+                    placeholder="e.g., Computer Science & Engineering"
+                    value={formData.department}
+                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+                    className="bg-secondary/50"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="officeLocation">Office Location</Label>
+                  <Input
+                    id="officeLocation"
+                    placeholder="e.g., K-136, Building K"
+                    value={formData.officeLocation}
+                    onChange={(e) => setFormData({ ...formData, officeLocation: e.target.value })}
+                    className="bg-secondary/50"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="assignedMajors">Assigned Majors</Label>
+                  <Select 
+                    value={formData.assignedMajors.join(',')} 
+                    onValueChange={(value) => {
+                      const majors = value.split(',').filter(m => m);
+                      setFormData({ ...formData, assignedMajors: majors });
+                    }}
+                  >
+                    <SelectTrigger className="bg-secondary/50">
+                      <SelectValue placeholder="Select majors you advise" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Computer Science">Computer Science</SelectItem>
+                      <SelectItem value="Computer Engineering">Computer Engineering</SelectItem>
+                      <SelectItem value="Software Engineering">Software Engineering</SelectItem>
+                      <SelectItem value="Electrical Engineering">Electrical Engineering</SelectItem>
+                      <SelectItem value="Civil Engineering">Civil Engineering</SelectItem>
+                      <SelectItem value="Architecture">Architecture</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {formData.assignedMajors.length > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      Selected: {formData.assignedMajors.join(', ')}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="bio">Bio (Optional)</Label>
+                  <Input
+                    id="bio"
+                    placeholder="Brief description about yourself"
+                    value={formData.bio}
+                    onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
+                    className="bg-secondary/50"
+                  />
+                </div>
+              </>
+            )}
 
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
@@ -311,12 +437,12 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
               {loading ? (
                 <>
                   <Loader2 className="w-5 h-5 animate-spin" />
-                  Creating Account...
+                  Creating {userType === 'advisor' ? 'Advisor' : 'Student'} Account...
                 </>
               ) : (
                 <>
                   <Mail className="w-5 h-5" />
-                  Send Verification Code
+                  Register as {userType === 'advisor' ? 'Advisor' : 'Student'}
                 </>
               )}
             </Button>

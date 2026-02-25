@@ -91,8 +91,22 @@ export default function SeatAvailability() {
         const token = localStorage.getItem("access_token");
         if (!token) return;
 
+        const userType = localStorage.getItem("user_type") || "student";
+        const currentStudentId = localStorage.getItem("current_student_id");
+        
+        // Build query params for advisor
+        const queryParams = (userType === 'advisor' && currentStudentId) 
+          ? `&student_id=${currentStudentId}` 
+          : '';
+
+        console.log("[WATCHLIST] Loading watchlist...");
+        console.log("[WATCHLIST] User type:", userType);
+        console.log("[WATCHLIST] Current student ID:", currentStudentId);
+        console.log("[WATCHLIST] Query params:", queryParams);
+        console.log("[WATCHLIST] Full URL:", `http://localhost:8000/api/schedule/watchlist/?term=${selectedTerm}${queryParams}`);
+
         const response = await fetch(
-          `http://localhost:8000/api/schedule/watchlist/?term=${selectedTerm}`,
+          `http://localhost:8000/api/schedule/watchlist/?term=${selectedTerm}${queryParams}`,
           {
             headers: { Authorization: `Bearer ${token}` },
           }
@@ -100,11 +114,16 @@ export default function SeatAvailability() {
 
         if (response.ok) {
           const data = await response.json();
+          console.log("[WATCHLIST] Response received:", data);
+          console.log("[WATCHLIST] Number of items:", data.length);
           const watchedKeys = new Set(data.map((item: any) => item.section_key));
+          console.log("[WATCHLIST] Watchlist keys:", Array.from(watchedKeys));
           setWatchlist(watchedKeys);
+        } else {
+          console.error("[WATCHLIST] Error response:", response.status, response.statusText);
         }
       } catch (error) {
-        console.error("Error loading watchlist:", error);
+        console.error("[WATCHLIST] Error loading watchlist:", error);
       }
     };
 
@@ -130,8 +149,16 @@ export default function SeatAvailability() {
     try {
       if (isWatched) {
         // Remove from watchlist
+        const userType = localStorage.getItem("user_type") || "student";
+        const currentStudentId = localStorage.getItem("current_student_id");
+        
+        // Build query params for advisor
+        const queryParams = (userType === 'advisor' && currentStudentId) 
+          ? `?student_id=${currentStudentId}` 
+          : '';
+        
         const response = await fetch(
-          `http://localhost:8000/api/schedule/watchlist/remove/${encodeURIComponent(section.section_key)}/`,
+          `http://localhost:8000/api/schedule/watchlist/remove/${encodeURIComponent(section.section_key)}/${queryParams}`,
           {
             method: "DELETE",
             headers: { Authorization: `Bearer ${token}` },
@@ -159,8 +186,16 @@ export default function SeatAvailability() {
         }
       } else {
         // Add to watchlist
+        const userType = localStorage.getItem("user_type") || "student";
+        const currentStudentId = localStorage.getItem("current_student_id");
+        
+        // Build query params for advisor
+        const queryParams = (userType === 'advisor' && currentStudentId) 
+          ? `?student_id=${currentStudentId}` 
+          : '';
+        
         const response = await fetch(
-          "http://localhost:8000/api/schedule/watchlist/add/",
+          `http://localhost:8000/api/schedule/watchlist/add/${queryParams}`,
           {
             method: "POST",
             headers: {

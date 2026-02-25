@@ -93,6 +93,10 @@ const CourseFlow = () => {
   const [showUnmatchedModal, setShowUnmatchedModal] = useState(false);
   const [unmatchedCourses, setUnmatchedCourses] = useState<TranscriptCourse[]>([]);
   const [courseMapping, setCourseMapping] = useState<Map<string, string>>(new Map()); // Maps placeholder ID to transcript course code
+  const [showMajorSelectModal, setShowMajorSelectModal] = useState(false);
+  const [tempSelectedMajor, setTempSelectedMajor] = useState<string>(
+    sessionStorage.getItem('advisor_temp_major') || ''
+  );
 
   useEffect(() => {
     fetchFlowchartData();
@@ -101,9 +105,35 @@ const CourseFlow = () => {
   const fetchFlowchartData = async () => {
     try {
       const token = localStorage.getItem("access_token");
-      const response = await axios.get<FlowchartData & { course_mappings?: Record<string, string> }>("http://localhost:8000/api/flowchart/", {
+      const userType = localStorage.getItem("user_type");
+      const currentStudentId = localStorage.getItem("current_student_id");
+      const advisorTempMajor = sessionStorage.getItem('advisor_temp_major');
+      
+      // Build query params for advisor
+      let queryParams = (userType === 'advisor' && currentStudentId) 
+        ? `?student_id=${currentStudentId}` 
+        : '';
+      
+      // Add major override if advisor has selected one
+      if (userType === 'advisor' && advisorTempMajor) {
+        queryParams += (queryParams ? '&' : '?') + `major_override=${advisorTempMajor}`;
+      }
+      
+      console.log("[FLOWCHART] Fetching flowchart data...");
+      console.log("[FLOWCHART] User type:", userType);
+      console.log("[FLOWCHART] Current student ID:", currentStudentId);
+      console.log("[FLOWCHART] Query params:", queryParams);
+      console.log("[FLOWCHART] Full URL:", `http://localhost:8000/api/flowchart/${queryParams}`);
+      
+      const response = await axios.get<FlowchartData & { course_mappings?: Record<string, string> }>(`http://localhost:8000/api/flowchart/${queryParams}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
+      
+      console.log("[FLOWCHART] Response received successfully");
+      console.log("[FLOWCHART] Major:", response.data.major);
+      console.log("[FLOWCHART] Academic year:", response.data.academic_year);
+      console.log("[FLOWCHART] Number of courses:", response.data.courses?.length);
+      
       setData(response.data);
       
       // Load saved course mappings from backend
@@ -113,9 +143,36 @@ const CourseFlow = () => {
       
       setLoading(false);
     } catch (err: any) {
-      setError(err.response?.data?.error || "Failed to load flowchart data");
+      console.error("[FLOWCHART] Error fetching flowchart:", err);
+      console.error("[FLOWCHART] Error response:", err.response);
+      console.error("[FLOWCHART] Error data:", err.response?.data);
+      const errorMessage = err.response?.data?.error || "Failed to load flowchart data";
+      console.error("[FLOWCHART] Error message to display:", errorMessage);
+      
+      // If error is about no program assigned and user is advisor, show major selection modal
+      const userType = localStorage.getItem("user_type");
+      if (userType === 'advisor' && errorMessage.includes('no program assigned')) {
+        setShowMajorSelectModal(true);
+        setLoading(false);
+        return;
+      }
+      
+      setError(errorMessage);
       setLoading(false);
     }
+  };
+  
+  const handleMajorSelection = (major: string) => {
+    sessionStorage.setItem('advisor_temp_major', major);
+    setTempSelectedMajor(major);
+    setShowMajorSelectModal(false);
+    setError(null);
+    fetchFlowchartData();
+  };
+  
+  const clearMajorSelection = () => {
+    sessionStorage.removeItem('advisor_temp_major');
+    setTempSelectedMajor('');
   };
 
   // Helper functions for spotlight effect (supports multiple nodes)
@@ -868,6 +925,16 @@ const CourseFlow = () => {
           </Button>
         )}
         
+        {/* Major Selection Indicator for Advisors */}
+        {tempSelectedMajor && localStorage.getItem("user_type") === 'advisor' && (
+          <Button
+            className="absolute left-5 top-2 px-4 py-2 text-sm font-bold bg-purple-600/90 hover:bg-purple-600 transition-all duration-300 border-none shadow-lg hover:-translate-y-0.5 hover:shadow-xl"
+            onClick={() => setShowMajorSelectModal(true)}
+          >
+            📚 Viewing: {MAJOR_NAMES[tempSelectedMajor]} (Click to change)
+          </Button>
+        )}
+        
         <h1 className="text-3xl font-bold text-white mb-1">
           {data?.major ? 
             `${MAJOR_NAMES[data.major] || data.major} - Academic Flow Chart` : 
@@ -1061,6 +1128,40 @@ const CourseFlow = () => {
       )}
 
       {/* Unmatched Courses Modal */}
+      {/* Major Selection Modal for Advisors */}
+      {showMajorSelectModal && (
+        <div className="fixed inset-0 bg-black/70 z-[20000] flex items-center justify-center p-4">
+          <div className="bg-[#1e3c72] rounded-lg shadow-2xl max-w-md w-full overflow-hidden">
+            {/* Modal Header */}
+            <div className="bg-[#0d47a1] p-6 border-b-2 border-white/20">
+              <h2 className="text-2xl font-bold text-white mb-2">Select Student's Major</h2>
+              <p className="text-white/80 text-sm">
+                This student doesn't have a program assigned. Please select which major's flowchart to view:
+              </p>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6">
+              <div className="space-y-3">
+                {Object.entries(MAJOR_NAMES).map(([code, name]) => (
+                  <Button
+                    key={code}
+                    className="w-full py-4 text-left justify-start text-lg font-semibold bg-blue-600/90 hover:bg-blue-600 transition-all duration-300 border-none shadow-lg hover:-translate-y-0.5 hover:shadow-xl"
+                    onClick={() => handleMajorSelection(code)}
+                  >
+                    {name}
+                  </Button>
+                ))}
+              </div>
+              
+              <p className="text-white/60 text-xs mt-6 text-center">
+                This selection is temporary and will be cleared when you reset or switch students
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showUnmatchedModal && (
         <div className="fixed inset-0 bg-black/70 z-[20000] flex items-center justify-center p-4">
           <div className="bg-[#1e3c72] rounded-lg shadow-2xl max-w-3xl w-full max-h-[80vh] overflow-hidden flex flex-col">

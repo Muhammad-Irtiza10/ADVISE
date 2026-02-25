@@ -48,6 +48,8 @@ const Dashboard = () => {
   const [inProgressCourses, setInProgressCourses] = useState<InProgressCourse[]>([]);
   const [currentTerm, setCurrentTerm] = useState("Spring 2026");
   const [studentName, setStudentName] = useState("Student");
+  const [studentId, setStudentId] = useState<string>("");
+  const [loggedInUserName, setLoggedInUserName] = useState("User");
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -60,41 +62,51 @@ const Dashboard = () => {
           return;
         }
 
-        // If advisor, show minimal dashboard
-        if (userType === 'advisor') {
-          // Fetch user data for name
-          const userResponse = await fetch("http://localhost:8000/api/auth/me/", {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-          
-          if (userResponse.ok) {
-            const userData = await userResponse.json();
-            setStudentName(userData.first_name || "Advisor");
-          }
-          
-          setStats({
-            completed: 0,
-            in_progress: 0,
-            credits_earned: 0,
-            cgpa: 0.0
-          });
-          setInProgressCourses([]);
-          setIsLoading(false);
-          return;
-        }
+      // Fetch logged-in user's info first
+      const userResponse = await fetch("http://localhost:8000/api/auth/me/", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      
+      if (userResponse.ok) {
+        const userData = await userResponse.json();
+        setLoggedInUserName(userData.first_name || "User");
+      }
 
-        // For students, fetch transcript stats
-        const statsResponse = await fetch("http://localhost:8000/api/transcript/stats/", {
+      // For advisors, check if they have a current student context
+      const currentStudentId = localStorage.getItem("current_student_id");
+
+      // If advisor without student context, show empty dashboard with instructions
+      if (userType === 'advisor' && !currentStudentId) {
+        setStats({
+          completed: 0,
+          in_progress: 0,
+          credits_earned: 0,
+          cgpa: 0.0
+        });
+        setInProgressCourses([]);
+        setStudentId("");
+        setStudentName("");
+        setIsLoading(false);
+        return;
+      }
+
+      // Build query params for advisor requests
+        const queryParams = (userType === 'advisor' && currentStudentId) 
+          ? `?student_id=${currentStudentId}` 
+          : '';
+
+        // Fetch transcript stats
+        const statsResponse = await fetch(`http://localhost:8000/api/transcript/stats/${queryParams}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
 
         // Fetch GPA data
-        const gpaResponse = await fetch("http://localhost:8000/api/transcript/gpa-data/", {
+        const gpaResponse = await fetch(`http://localhost:8000/api/transcript/gpa-data/${queryParams}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
 
         // Fetch transcript JSON for in-progress courses
-        const jsonResponse = await fetch("http://localhost:8000/api/transcript/json/", {
+        const jsonResponse = await fetch(`http://localhost:8000/api/transcript/json/${queryParams}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
 
@@ -110,9 +122,22 @@ const Dashboard = () => {
             cgpa: gpaData.current_cgpa || 0.0
           });
 
-          // Extract student name from transcript meta
+          // Extract student name and ID from transcript meta
+          // For advisors: store student name separately, don't overwrite logged-in user's name
+          // For students: student name is same as logged-in user's name
           if (transcriptData.meta && transcriptData.meta.name) {
-            setStudentName(transcriptData.meta.name.split(' ')[0]); // Get first name
+            const fullName = transcriptData.meta.name.split(' ')[0]; // Get first name
+            if (userType === 'advisor') {
+              setStudentName(fullName); // Store student's name separately for advisor
+            } else {
+              setStudentName(fullName); // For students, it's their own name
+            }
+          }
+          if (transcriptData.meta && transcriptData.meta.student_id) {
+            setStudentId(transcriptData.meta.student_id);
+          } else if (currentStudentId) {
+            // Fallback: use the stored student ID
+setStudentId(currentStudentId);
           }
 
           // Extract in-progress courses
@@ -203,11 +228,16 @@ const Dashboard = () => {
       {/* Header */}
       <div className="mb-8">
         <h1 className="text-3xl font-display font-bold text-foreground mb-2">
-          Welcome back, {studentName}! 👋
+          Welcome back, {loggedInUserName}! 👋
         </h1>
         <p className="text-muted-foreground">
           Here's an overview of your academic progress
         </p>
+        {studentId && localStorage.getItem("user_type") === 'advisor' && (
+          <p className="text-sm text-muted-foreground mt-1">
+            Student: {studentName} (ID: {studentId})
+          </p>
+        )}
       </div>
 
       {/* Stats Grid */}

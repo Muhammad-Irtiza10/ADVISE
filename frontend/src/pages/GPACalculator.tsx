@@ -103,7 +103,15 @@ export default function GPACalculator() {
           return;
         }
 
-        const response = await fetch("http://localhost:8000/api/transcript/gpa-data/", {
+        const userType = localStorage.getItem("user_type");
+        const currentStudentId = localStorage.getItem("current_student_id");
+        
+        // Build query params for advisor
+        const queryParams = (userType === 'advisor' && currentStudentId) 
+          ? `?student_id=${currentStudentId}` 
+          : '';
+
+        const response = await fetch(`http://localhost:8000/api/transcript/gpa-data/${queryParams}`, {
           headers: {
             Authorization: `Bearer ${token}`,
           },

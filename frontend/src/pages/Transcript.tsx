@@ -64,8 +64,15 @@ const Transcript = () => {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [userType, setUserType] = useState<string | null>(null);
+  const [currentStudentId, setCurrentStudentId] = useState<string | null>(null);
 
   useEffect(() => {
+    const storedUserType = localStorage.getItem("user_type");
+    const storedStudentId = localStorage.getItem("current_student_id");
+    setUserType(storedUserType);
+    setCurrentStudentId(storedStudentId);
+    
     fetchTranscript();
     fetchFlowchartData();
   }, []);
@@ -75,8 +82,15 @@ const Transcript = () => {
       setLoading(true);
       setError(null);
       const token = localStorage.getItem("access_token");
+      const userType = localStorage.getItem("user_type");
+      const currentStudentId = localStorage.getItem("current_student_id");
       
-      const response = await axios.get(`${API_BASE_URL}/transcript/`, {
+      // Build query params for advisor
+      const queryParams = (userType === 'advisor' && currentStudentId) 
+        ? `?student_id=${currentStudentId}` 
+        : '';
+      
+      const response = await axios.get(`${API_BASE_URL}/transcript/${queryParams}`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -154,6 +168,35 @@ const Transcript = () => {
 
       setTranscript(response.data.data);
       setSuccessMessage(`Transcript uploaded successfully! ${response.data.data.courses.length} courses loaded.`);
+      
+      // Log semester GPAs for debugging
+      console.log("[TRANSCRIPT] Upload successful");
+      console.log("[TRANSCRIPT] Semester GPAs saved:", response.data.data.meta?.semester_gpas);
+      if (response.data.data.meta?.semester_gpas) {
+        Object.entries(response.data.data.meta.semester_gpas).forEach(([semester, data]: [string, any]) => {
+          console.log(`[TRANSCRIPT] ${semester}: GPA = ${data.gpa}, CGPA = ${data.cgpa}`);
+        });
+      } else {
+        console.warn("[TRANSCRIPT] WARNING: No semester_gpas found in uploaded transcript!");
+      }
+      
+      // For advisors, store the current student context
+      const userType = localStorage.getItem("user_type");
+      if (userType === 'advisor' && response.data.student_id) {
+        localStorage.setItem("current_student_id", response.data.student_id);
+        if (response.data.student_name) {
+          localStorage.setItem("current_student_name", response.data.student_name);
+        }
+        // Clear any cached schedule data and temporary major selection when switching students
+        sessionStorage.removeItem("scheduleResults");
+        sessionStorage.removeItem("advisor_temp_major");
+        console.log("[TRANSCRIPT] Cleared cached schedule data and major selection for new student");
+      } else if (userType === 'student') {
+        // Clear schedule cache for students too when uploading new transcript
+        sessionStorage.removeItem("scheduleResults");
+        console.log("[TRANSCRIPT] Cleared cached schedule data for new transcript");
+      }
+      
       fetchFlowchartData(); // Refresh flowchart data to update pending courses
       console.log("Upload successful:", response.data.message);
       console.log("Rules applied:", response.data.rules_applied);
@@ -196,6 +239,65 @@ const Transcript = () => {
         },
       } as any;
       handleFileUpload(fakeEvent);
+    }
+  };
+
+  const handleReset = async () => {
+    // Show confirmation dialog
+    const confirmed = window.confirm(
+      "Are you sure you want to reset this transcript? This will delete the current student's transcript data and clear your advisor context."
+    );
+    
+    if (!confirmed) return;
+    
+    try {
+      setLoading(true);
+      setError(null);
+      const token = localStorage.getItem("access_token");
+      const studentId = localStorage.getItem("current_student_id");
+      
+      console.log("Reset attempt - Student ID:", studentId);
+      
+      if (!studentId) {
+        setError("No student context found.");
+        setLoading(false);
+        return;
+      }
+      
+      // Delete the transcript
+      console.log("Calling DELETE API with student_id:", studentId);
+      const response = await axios.delete(`${API_BASE_URL}/transcript/delete/?student_id=${studentId}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      
+      console.log("Delete successful:", response.data);
+      
+      // Clear localStorage
+      localStorage.removeItem("current_student_id");
+      localStorage.removeItem("current_student_name");
+      
+      // Clear any cached schedule data and temporary major selection
+      sessionStorage.removeItem("scheduleResults");
+      sessionStorage.removeItem("advisor_temp_major");
+      console.log("[TRANSCRIPT] Cleared cached schedule data and major selection after reset");
+      
+      // Clear state
+      setTranscript(null);
+      setCurrentStudentId(null);
+      setSuccessMessage("Transcript reset successfully. You can now upload a new transcript.");
+      
+      // Refresh the page after a short delay
+      setTimeout(() => {
+        window.location.href = "/dashboard";
+      }, 1500);
+    } catch (err: any) {
+      console.error("Error resetting transcript:", err);
+      console.error("Error response:", err.response);
+      setError(err.response?.data?.error || "Failed to reset transcript. Please try again.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -339,6 +441,16 @@ const Transcript = () => {
                   <Upload className="w-4 h-4" />
                   {uploading ? "Uploading..." : "Upload CSV"}
                 </Button>
+                {userType === 'advisor' && currentStudentId && (
+                  <Button
+                    variant="destructive"
+                    className="gap-2"
+                    onClick={handleReset}
+                    disabled={loading}
+                  >
+                    Reset Transcript
+                  </Button>
+                )}
                 <span className="text-xs text-muted-foreground">Supported formats: CSV</span>
               </div>
             </div>

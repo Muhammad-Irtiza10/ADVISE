@@ -22,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Calendar as CalendarIcon, Clock, MapPin, User, Upload, X, CheckCircle, AlertCircle, XCircle } from "lucide-react";
+import { Calendar as CalendarIcon, Clock, MapPin, User, Upload, X, CheckCircle, AlertCircle, XCircle, Star, Download, RotateCcw, Plus, Minus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 
@@ -42,10 +42,11 @@ interface TimeSlot {
 
 interface Appointment {
   id: number;
+  advisor_id?: number;
   date: string;
   time: string;
   duration: number;
-  status: 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show';
+  status: 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show' | 'reschedule_pending' | 'pending_attendance' | 'absent';
   reason: string;
   location: string;
   advisor_name: string;
@@ -75,6 +76,26 @@ const AdvisorBooking = () => {
   const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null);
   const [showDetailsDialog, setShowDetailsDialog] = useState(false);
   const [showCancelDialog, setShowCancelDialog] = useState(false);
+  const [showRescheduleDialog, setShowRescheduleDialog] = useState(false);
+  const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
+  
+  // Reschedule state
+  const [rescheduleDate, setRescheduleDate] = useState<Date>();
+  const [rescheduleTime, setRescheduleTime] = useState<string>("");
+  const [rescheduleReason, setRescheduleReason] = useState<string>("");
+  const [rescheduleSlots, setRescheduleSlots] = useState<TimeSlot[]>([]);
+  
+  // Colleague emails state
+  const [colleagueEmails, setColleagueEmails] = useState<string[]>([]);
+  const [newColleagueEmail, setNewColleagueEmail] = useState<string>("");
+  
+  // Feedback state
+  const [feedbackRating, setFeedbackRating] = useState<number>(0);
+  const [feedbackComment, setFeedbackComment] = useState<string>("");
+  
+  // Schedule upload state
+  const [showScheduleUploadDialog, setShowScheduleUploadDialog] = useState(false);
+  const [scheduleUploadFile, setScheduleUploadFile] = useState<File | null>(null);
 
   const API_BASE = "http://localhost:8000/api";
 
@@ -90,6 +111,13 @@ const AdvisorBooking = () => {
       fetchAvailableSlots();
     }
   }, [selectedDate, selectedAdvisor]);
+  
+  // Fetch reschedule slots when reschedule date changes
+  useEffect(() => {
+    if (rescheduleDate && selectedAppointment) {
+      fetchRescheduleSlots();
+    }
+  }, [rescheduleDate]);
 
   const fetchAdvisors = async () => {
     try {
@@ -187,6 +215,7 @@ const AdvisorBooking = () => {
       formData.append("location", location);
       formData.append("reason", reason);
       formData.append("booked_by", "student");
+      formData.append("colleague_emails", JSON.stringify(colleagueEmails));
       
       if (scheduleFile) {
         formData.append("schedule_file", scheduleFile);
@@ -273,22 +302,266 @@ const AdvisorBooking = () => {
     }
   };
 
+  const fetchRescheduleSlots = async () => {
+    if (!rescheduleDate || !selectedAppointment) return;
+
+    setLoadingSlots(true);
+    try {
+      const token = localStorage.getItem("access_token");
+      const formattedDate = format(rescheduleDate, "yyyy-MM-dd");
+      
+      const response = await fetch(
+        `${API_BASE}/advising/available-slots/?advisor_id=${selectedAppointment.advisor_id || selectedAdvisor}&date=${formattedDate}`,
+        {
+          headers: {
+            "Authorization": `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (response.ok) {
+        const data = await response.json();
+        setRescheduleSlots(data.available_slots || []);
+      }
+    } catch (error) {
+      console.error("Error fetching reschedule slots:", error);
+    } finally {
+      setLoadingSlots(false);
+    }
+  };
+
+  const handleRescheduleAppointment = async () => {
+    if (!selectedAppointment || !rescheduleDate || !rescheduleTime || !rescheduleReason.trim()) {
+      toast({
+        title: "Missing Information",
+        description: "Please fill in all required fields",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const token = localStorage.getItem("access_token");
+      const response = await fetch(
+        `${API_BASE}/advising/appointments/${selectedAppointment.id}/reschedule/`,
+        {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            date: format(rescheduleDate, "yyyy-MM-dd"),
+            time: rescheduleTime,
+            duration: selectedAppointment.duration,
+            location: selectedAppointment.location,
+            reschedule_reason: rescheduleReason,
+          }),
+        }
+      );
+
+      if (response.ok) {
+        toast({
+          title: "Success",
+          description: "Reschedule request submitted successfully!",
+        });
+        setShowRescheduleDialog(false);
+        setRescheduleDate(undefined);
+        setRescheduleTime("");
+        setRescheduleReason("");
+        fetchAppointments();
+      } else {
+        const error = await response.json();
+        toast({
+          title: "Reschedule Failed",
+          description: error.error || "Cannot reschedule appointment",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error("Error rescheduling:", error);
+      toast({
+        title: "Error",
+        description: "An error occurred while rescheduling",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDownloadNotes = async (appointmentId: number) => {
+    try {
+      const token = localStorage.getItem("access_token");
+      const response = await fetch(
+        `${API_BASE}/advising/appointments/${appointmentId}/notes/download/`,
+        {
+          headers: {
+            "Authorization": `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (response.ok) {
+        const data = await response.json();
+        // Open file in new tab
+        window.open(`http://localhost:8000${data.file_url}`, '_blank');
+      } else {
+        toast({
+          title: "Error",
+          description: "Meeting notes not available",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error("Error downloading notes:", error);
+    }
+  };
+
+  const handleSubmitFeedback = async () => {
+    if (!selectedAppointment || feedbackRating === 0) {
+      toast({
+        title: "Rating Required",
+        description: "Please select a rating",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const token = localStorage.getItem("access_token");
+      const response = await fetch(
+        `${API_BASE}/advising/appointments/${selectedAppointment.id}/feedback/`,
+        {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            rating: feedbackRating,
+            feedback: feedbackComment,
+          }),
+        }
+      );
+
+      if (response.ok) {
+        toast({
+          title: "Success",
+          description: "Feedback submitted successfully!",
+        });
+        setShowFeedbackDialog(false);
+        setFeedbackRating(0);
+        setFeedbackComment("");
+        fetchAppointments();
+      } else {
+        toast({
+          title: "Error",
+          description: "Failed to submit feedback",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error("Error submitting feedback:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const addColleagueEmail = () => {
+    if (newColleagueEmail.trim() && newColleagueEmail.includes('@')) {
+      setColleagueEmails([...colleagueEmails, newColleagueEmail.trim()]);
+      setNewColleagueEmail("");
+    } else {
+      toast({
+        title: "Invalid Email",
+        description: "Please enter a valid email address",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const removeColleagueEmail = (index: number) => {
+    setColleagueEmails(colleagueEmails.filter((_, i) => i !== index));
+  };
+
+  const handleUploadSchedule = async () => {
+    if (!scheduleUploadFile) {
+      toast({
+        title: "No File Selected",
+        description: "Please select an Excel or CSV file to upload",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const token = localStorage.getItem("access_token");
+      const formData = new FormData();
+      formData.append("file", scheduleUploadFile);
+
+      const response = await fetch(
+        `${API_BASE}/advising/student-schedule/upload/`,
+        {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+          },
+          body: formData,
+        }
+      );
+
+      if (response.ok) {
+        const data = await response.json();
+        toast({
+          title: "Success",
+          description: data.message || "Schedule uploaded successfully!",
+        });
+        setShowScheduleUploadDialog(false);
+        setScheduleUploadFile(null);
+      } else {
+        const error = await response.json();
+        toast({
+          title: "Upload Failed",
+          description: error.error || "Unable to upload schedule",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error("Error uploading schedule:", error);
+      toast({
+        title: "Error",
+        description: "An error occurred while uploading",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const getStatusBadge = (status: string) => {
-    const variants: Record<string, { variant: "default" | "secondary" | "destructive" | "outline", icon: any }> = {
-      pending: { variant: "outline", icon: AlertCircle },
-      confirmed: { variant: "default", icon: CheckCircle },
-      completed: { variant: "secondary", icon: CheckCircle },
-      cancelled: { variant: "destructive", icon: XCircle },
-      no_show: { variant: "destructive", icon: XCircle },
+    // Color-coded badges matching Streamlit app
+    const variants: Record<string, { color: string, icon: any, label: string }> = {
+      pending: { color: "bg-orange-100 text-orange-800 border-orange-300", icon: AlertCircle, label: "PENDING" },
+      reschedule_pending: { color: "bg-orange-100 text-orange-800 border-orange-300", icon: AlertCircle, label: "RESCHEDULE PENDING" },
+      confirmed: { color: "bg-green-100 text-green-800 border-green-300", icon: CheckCircle, label: "CONFIRMED" },
+      pending_attendance: { color: "bg-purple-100 text-purple-800 border-purple-300", icon: Clock, label: "PENDING ATTENDANCE" },
+      completed: { color: "bg-blue-100 text-blue-800 border-blue-300", icon: CheckCircle, label: "COMPLETED" },
+      cancelled: { color: "bg-red-100 text-red-800 border-red-300", icon: XCircle, label: "CANCELLED" },
+      absent: { color: "bg-red-100 text-red-800 border-red-300", icon: XCircle, label: "ABSENT" },
+      no_show: { color: "bg-red-100 text-red-800 border-red-300", icon: XCircle, label: "NO SHOW" },
     };
     
     const config = variants[status] || variants.pending;
     const Icon = config.icon;
     
     return (
-      <Badge variant={config.variant} className="gap-1">
+      <Badge className={`gap-1 ${config.color} border`}>
         <Icon className="w-3 h-3" />
-        {status.replace('_', ' ').toUpperCase()}
+        {config.label}
       </Badge>
     );
   };
@@ -312,10 +585,21 @@ const AdvisorBooking = () => {
         {/* Left Column - Book New Appointment */}
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <CalendarIcon className="w-5 h-5" />
-              Book New Appointment
-            </CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2">
+                <CalendarIcon className="w-5 h-5" />
+                Book New Appointment
+              </CardTitle>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowScheduleUploadDialog(true)}
+                className="gap-2"
+              >
+                <Upload className="w-4 h-4" />
+                Upload Schedule
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="space-y-6">
             {/* Advisor Selection */}
@@ -430,6 +714,51 @@ const AdvisorBooking = () => {
                   onChange={(e) => setReason(e.target.value)}
                   rows={3}
                 />
+              </div>
+
+              {/* Colleague Emails Section */}
+              <div className="space-y-2">
+                <Label>Invite Colleagues (Optional)</Label>
+                <div className="space-y-2">
+                  <div className="flex gap-2">
+                    <Input
+                      type="email"
+                      placeholder="colleague@aurak.ac.ae"
+                      value={newColleagueEmail}
+                      onChange={(e) => setNewColleagueEmail(e.target.value)}
+                      onKeyPress={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addColleagueEmail();
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      onClick={addColleagueEmail}
+                      title="Add email"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </Button>
+                  </div>
+                  {colleagueEmails.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {colleagueEmails.map((email, index) => (
+                        <Badge key={index} variant="secondary" className="gap-1">
+                          {email}
+                          <button
+                            onClick={() => removeColleagueEmail(index)}
+                            className="ml-1 hover:text-destructive"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -600,8 +929,51 @@ const AdvisorBooking = () => {
               )}
             </div>
           )}
-          <DialogFooter className="gap-2">
-            {selectedAppointment?.status === 'pending' || selectedAppointment?.status === 'confirmed' ? (
+          <DialogFooter className="gap-2 flex-col sm:flex-row">
+            {/* Download Notes button for completed appointments */}
+            {selectedAppointment?.status === 'completed' && selectedAppointment?.meeting_notes && (
+              <Button
+                variant="outline"
+                onClick={() => handleDownloadNotes(selectedAppointment.id)}
+                className="gap-2"
+              >
+                <Download className="w-4 h-4" />
+                Download Notes
+              </Button>
+            )}
+            
+            {/* Feedback button for completed appointments */}
+            {selectedAppointment?.status === 'completed' && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setShowDetailsDialog(false);
+                  setShowFeedbackDialog(true);
+                }}
+                className="gap-2"
+              >
+                <Star className="w-4 h-4" />
+                Leave Feedback
+              </Button>
+            )}
+            
+            {/* Reschedule button for pending/confirmed appointments */}
+            {(selectedAppointment?.status === 'pending' || selectedAppointment?.status === 'confirmed') && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setShowDetailsDialog(false);
+                  setShowRescheduleDialog(true);
+                }}
+                className="gap-2"
+              >
+                <RotateCcw className="w-4 h-4" />
+                Reschedule
+              </Button>
+            )}
+            
+            {/* Cancel button for pending/confirmed appointments */}
+            {(selectedAppointment?.status === 'pending' || selectedAppointment?.status === 'confirmed') && (
               <Button
                 variant="destructive"
                 onClick={() => {
@@ -609,9 +981,10 @@ const AdvisorBooking = () => {
                   setShowCancelDialog(true);
                 }}
               >
-                Cancel Appointment
+                Cancel
               </Button>
-            ) : null}
+            )}
+            
             <Button variant="outline" onClick={() => setShowDetailsDialog(false)}>
               Close
             </Button>
@@ -634,6 +1007,205 @@ const AdvisorBooking = () => {
             </Button>
             <Button variant="destructive" onClick={handleCancelAppointment} disabled={loading}>
               {loading ? "Cancelling..." : "Yes, Cancel"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reschedule Dialog */}
+      <Dialog open={showRescheduleDialog} onOpenChange={setShowRescheduleDialog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Reschedule Appointment</DialogTitle>
+            <DialogDescription>
+              Select a new date and time. Your reschedule request will be sent to the advisor for approval.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>New Date</Label>
+                <Calendar
+                  mode="single"
+                  selected={rescheduleDate}
+                  onSelect={setRescheduleDate}
+                  disabled={(date) => date < new Date()}
+                  className="rounded-md border"
+                />
+              </div>
+              
+              <div className="space-y-3">
+                <Label>New Time</Label>
+                {loadingSlots ? (
+                  <p className="text-sm text-muted-foreground">Loading available slots...</p>
+                ) : rescheduleSlots.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-2 max-h-[300px] overflow-y-auto">
+                    {rescheduleSlots.map((slot) => (
+                      <Button
+                        key={slot.time}
+                        variant={rescheduleTime === slot.time ? "default" : "outline"}
+                        onClick={() => setRescheduleTime(slot.time)}
+                        disabled={!slot.available}
+                        size="sm"
+                        className="w-full"
+                      >
+                        {slot.time}
+                      </Button>
+                    ))}
+                  </div>
+                ) : rescheduleDate ? (
+                  <p className="text-sm text-muted-foreground">No available slots for this date</p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Please select a date first</p>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Reason for Rescheduling *</Label>
+              <Textarea
+                placeholder="Explain why you need to reschedule..."
+                value={rescheduleReason}
+                onChange={(e) => setRescheduleReason(e.target.value)}
+                rows={3}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowRescheduleDialog(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleRescheduleAppointment}
+              disabled={loading || !rescheduleDate || !rescheduleTime || !rescheduleReason.trim()}
+            >
+              {loading ? "Submitting..." : "Submit Reschedule Request"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Feedback Dialog */}
+      <Dialog open={showFeedbackDialog} onOpenChange={setShowFeedbackDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Leave Feedback</DialogTitle>
+            <DialogDescription>
+              How was your advising appointment? Your feedback helps us improve.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Rating *</Label>
+              <div className="flex gap-2 justify-center py-4">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    onClick={() => setFeedbackRating(star)}
+                    className="transition-all hover:scale-110"
+                  >
+                    <Star
+                      className={`w-8 h-8 ${
+                        star <= feedbackRating
+                          ? "fill-yellow-400 text-yellow-400"
+                          : "text-gray-300"
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+              {feedbackRating > 0 && (
+                <p className="text-sm text-center text-muted-foreground">
+                  {["Poor", "Fair", "Good", "Very Good", "Excellent"][feedbackRating - 1]}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label>Comments (Optional)</Label>
+              <Textarea
+                placeholder="Share your experience..."
+                value={feedbackComment}
+                onChange={(e) => setFeedbackComment(e.target.value)}
+                rows={4}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowFeedbackDialog(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSubmitFeedback}
+              disabled={loading || feedbackRating === 0}
+            >
+              {loading ? "Submitting..." : "Submit Feedback"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Schedule Upload Dialog */}
+      <Dialog open={showScheduleUploadDialog} onOpenChange={setShowScheduleUploadDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Upload Class Schedule</DialogTitle>
+            <DialogDescription>
+              Upload your class schedule in Excel (.xlsx, .xls) or CSV format.
+              Required columns: Day, Start Time, End Time, Course Name (optional)
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center">
+              <Input
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                onChange={(e) => setScheduleUploadFile(e.target.files?.[0] || null)}
+                className="hidden"
+                id="schedule-file-upload"
+              />
+              <label
+                htmlFor="schedule-file-upload"
+                className="cursor-pointer flex flex-col items-center gap-2"
+              >
+                <Upload className="w-12 h-12 text-gray-400" />
+                <p className="text-sm font-medium">
+                  {scheduleUploadFile ? scheduleUploadFile.name : "Click to select file"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Excel (.xlsx, .xls) or CSV format
+                </p>
+              </label>
+            </div>
+
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+              <p className="text-sm font-medium text-blue-900 mb-2">File Format:</p>
+              <ul className="text-xs text-blue-800 space-y-1">
+                <li>• Day: Monday, Tuesday, Wednesday, etc.</li>
+                <li>• Start Time: 09:00 (HH:MM format)</li>
+                <li>• End Time: 10:30 (HH:MM format)</li>
+                <li>• Course Name: CS101 (optional)</li>
+              </ul>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => {
+              setShowScheduleUploadDialog(false);
+              setScheduleUploadFile(null);
+            }}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleUploadSchedule}
+              disabled={loading || !scheduleUploadFile}
+            >
+              {loading ? "Uploading..." : "Upload Schedule"}
             </Button>
           </DialogFooter>
         </DialogContent>
