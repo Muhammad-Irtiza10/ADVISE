@@ -2,6 +2,85 @@
 
 A comprehensive academic advising platform with interactive course flowchart visualization powered by Streamlit.
 
+## Quick Start for New Developers
+
+### 1. Clone the Repository
+```bash
+git clone <your-repo-url>
+cd ADVISE
+```
+
+### 2. Python Virtual Environment Setup
+```bash
+python -m venv .venv
+```
+Activate the environment:
+- Windows: `.venv\Scripts\activate`
+- Mac/Linux: `source .venv/bin/activate`
+
+### 3. Install Backend Requirements
+```bash
+pip install -r backend/requirements.txt
+```
+
+### 4. Install Frontend Requirements
+```bash
+cd frontend
+npm install
+cd ..
+```
+
+### 5. Database Setup
+```bash
+python backend/manage.py makemigrations
+python backend/manage.py migrate
+```
+
+### 6. (Optional) Create Superuser
+```bash
+python backend/manage.py createsuperuser
+```
+
+### 7. (Optional) Populate Initial Data
+You can run these scripts to add default programs, terms, and advisors:
+
+- Add programs:
+   ```bash
+   python backend/setup_programs.py
+   ```
+- Add terms:
+   ```bash
+   python backend/setup_terms.py
+   ```
+- Add advisors:
+   ```bash
+   python backend/setup_advisors.py
+   ```
+
+### 8. Run the Backend Server
+```bash
+python backend/manage.py runserver
+```
+The API will be available at http://localhost:8000
+
+### 9. Run the Frontend
+```bash
+cd frontend
+npm run dev
+```
+The frontend will be available at the port shown in your terminal (usually http://localhost:5173)
+
+### 10. (Optional) Run the Streamlit Prototype
+```bash
+cd _streamlit_prototypes
+pip install streamlit pandas openpyxl python-docx pyvis networkx
+streamlit run app.py
+# Or on Windows:
+run_app.bat
+```
+
+---
+
 ## Modules
 
 ### Transcript Map (Current Module)
