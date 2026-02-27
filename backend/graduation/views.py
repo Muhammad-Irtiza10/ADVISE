@@ -151,37 +151,20 @@ class SemesterTimelineView(generics.RetrieveAPIView):
             semesters[semester_key]['semester'] = semester
         
         # Calculate GPA for each semester
-        # Prefer actual semester GPAs from transcript CSV, fall back to calculated
-        semester_gpas = transcript.semester_gpas or {}
-        print(f"\n{'='*60}")
-        print(f"[GPA DEBUG] Transcript ID: {transcript.id}, User: {transcript.user.student_id}")
-        print(f"[GPA DEBUG] semester_gpas type: {type(semester_gpas)}")
-        print(f"[GPA DEBUG] semester_gpas content: {semester_gpas}")
-        print(f"[GPA DEBUG] semester_gpas is empty: {not semester_gpas}")
-        print(f"[GPA DEBUG] Available semester keys in timeline: {list(semesters.keys())}")
-        
-        if semester_gpas:
-            print(f"[GPA DEBUG] Semester keys in semester_gpas: {list(semester_gpas.keys())}")
-            for key in semester_gpas.keys():
-                print(f"[GPA DEBUG]   '{key}': {semester_gpas[key]}")
-        else:
-            print(f"[GPA DEBUG] WARNING: semester_gpas is empty! Will use calculated GPAs.")
-        print(f"{'='*60}\n")
-        
+        # Use only completed courses with grades, ignoring in-progress courses
         for semester_key, data in semesters.items():
-            # Try to get actual GPA from transcript first
-            if semester_key in semester_gpas and semester_gpas[semester_key].get('gpa'):
-                actual_gpa = semester_gpas[semester_key]['gpa']
-                data['gpa'] = actual_gpa
-                print(f"[GPA DEBUG] ✓ Using ACTUAL GPA for '{semester_key}': {actual_gpa}")
-            elif data['grades']:
-                # Fall back to calculated GPA if not available in transcript
-                calculated_gpa = self._calculate_gpa(data['grades'])
-                data['gpa'] = calculated_gpa
-                print(f"[GPA DEBUG] ✗ Using CALCULATED GPA for '{semester_key}': {calculated_gpa} (not found in semester_gpas)")
+            # Get completed courses with grades for this semester
+            completed_courses = [
+                course for course in data['courses']
+                if course['status'] == 'completed' and course['grade']
+            ]
+            
+            if completed_courses:
+                # Calculate credit-weighted GPA using completed courses
+                data['gpa'] = self._calculate_gpa_weighted(completed_courses)
             else:
+                # No completed courses with grades in this semester
                 data['gpa'] = None
-                print(f"[GPA DEBUG] - No GPA for '{semester_key}' (no grades)")
         
         # Determine current semester to properly set semester status
         # Semester status should be based on time, not individual course status
@@ -323,31 +306,37 @@ class SemesterTimelineView(generics.RetrieveAPIView):
         else:  # Summer
             return years_diff + 1
     
-    def _calculate_gpa(self, grades):
-        """Calculate GPA from list of grades."""
+    def _calculate_gpa_weighted(self, courses):
+        """Calculate credit-weighted GPA from list of courses with grades and credits."""
+        # Use the same grade scale as GPA calculator for consistency
         grade_points = {
             'A': 4.0, 'A-': 3.7,
             'B+': 3.3, 'B': 3.0, 'B-': 2.7,
             'C+': 2.3, 'C': 2.0, 'C-': 1.7,
-            'D+': 1.3, 'D': 1.0, 'D-': 0.7,
+            'D+': 1.3, 'D': 1.0,
             'F': 0.0,
             'S': None,  # Satisfactory - not counted in GPA
             'P': None,  # Pass - not counted in GPA
-            'T': None   # Transfer - not counted in GPA
+            'T': None,  # Transfer - not counted in GPA
+            'W': None,  # Withdrawn - not counted
+            'I': None,  # Incomplete - not counted
+            'IP': None  # In Progress - not counted
         }
         
-        total_points = 0
-        count = 0
+        total_quality_points = 0.0
+        total_credits = 0.0
         
-        for grade in grades:
-            grade_clean = grade.upper().strip()
+        for course in courses:
+            grade_clean = str(course['grade']).upper().strip()
+            credits = float(course['credits']) if course['credits'] else 0.0
+            
             if grade_clean in grade_points:
                 points = grade_points[grade_clean]
                 if points is not None:  # Exclude S, P, T grades
-                    total_points += points
-                    count += 1
+                    total_quality_points += points * credits
+                    total_credits += credits
         
-        return total_points / count if count > 0 else 0.0
+        return total_quality_points / total_credits if total_credits > 0 else 0.0
     
     def _calculate_graduation_prediction(self, completed_credits, in_progress_credits, 
                                         total_required_credits, enrolled_year, enrolled_term,
