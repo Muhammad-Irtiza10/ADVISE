@@ -622,12 +622,14 @@ const AdvisorDashboard = () => {
         setBookStudentName(""); setBookStudentEmail(""); setBookStudentId("");
         setBookDate(""); setBookTime(""); setBookReason("");
         setAdditionalEmails([]);
-        fetchAppointments();
+        // Fetch appointments asynchronously, don't let errors propagate
+        fetchAppointments().catch(err => console.error("Failed to refresh appointments:", err));
       } else {
         const err = await res.json();
         toast({ title: "Booking Failed", description: err.error || "Unable to book", variant: "destructive" });
       }
-    } catch {
+    } catch (error) {
+      console.error("Booking error:", error);
       toast({ title: "Error", description: "Network error", variant: "destructive" });
     } finally {
       setLoading(false);

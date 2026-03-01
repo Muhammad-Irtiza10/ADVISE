@@ -74,9 +74,9 @@ class SemesterTimelineView(generics.RetrieveAPIView):
         admitted_term = meta.get('admitted', '')
         enrolled_year = self._parse_academic_year(admitted_term)
         
-        # Current term tracking
-        current_year = None
-        current_term = None
+        # Current term tracking - collect ALL in_progress semesters, pick the latest
+        _sem_order_map = {'Spring': 1, 'Summer': 2, 'Fall': 3}
+        _in_progress_semesters = []  # list of (year, sem_order, semester_name)
         
         for course in courses:
             term = course.get('term', '')
@@ -140,16 +140,40 @@ class SemesterTimelineView(generics.RetrieveAPIView):
                 if course['grade']:
                     semesters[semester_key]['grades'].append(course['grade'])
             elif course['status'] == 'in_progress':
-                # Track current semester based on in-progress courses
-                # (but don't set semester status here - it's determined chronologically later)
-                current_year = year
-                current_term = semester
+                # Collect all in_progress semesters; latest will be used as current
+                _in_progress_semesters.append((year, _sem_order_map.get(semester, 0), semester))
             
             # Store relative year
             semesters[semester_key]['relative_year'] = relative_year
             semesters[semester_key]['year'] = year
             semesters[semester_key]['semester'] = semester
         
+        # Determine current_year / current_term from in_progress courses (use the LATEST)
+        # This prevents an old stale IP course from anchoring all later semesters as "future"
+        if _in_progress_semesters:
+            _latest_ip = max(_in_progress_semesters, key=lambda x: (x[0], x[1]))
+            current_year = _latest_ip[0]
+            current_term = _latest_ip[2]
+        else:
+            # No in_progress courses at all (student may have graduated).
+            # Use the latest semester that has any courses as the "current" reference.
+            if semesters:
+                _all_sems = [
+                    (data['year'], _sem_order_map.get(data['semester'], 0), data['semester'])
+                    for data in semesters.values()
+                    if data.get('year') and data.get('semester')
+                ]
+                if _all_sems:
+                    _latest_sem = max(_all_sems, key=lambda x: (x[0], x[1]))
+                    current_year = _latest_sem[0]
+                    current_term = _latest_sem[2]
+                else:
+                    current_year = None
+                    current_term = None
+            else:
+                current_year = None
+                current_term = None
+
         # Calculate GPA for each semester
         # Use only completed courses with grades, ignoring in-progress courses
         for semester_key, data in semesters.items():
@@ -188,8 +212,15 @@ class SemesterTimelineView(generics.RetrieveAPIView):
                         # Past semester in current year = completed
                         data['status'] = 'completed'
                     elif sem_order == current_order:
-                        # Current semester = in_progress
-                        data['status'] = 'in_progress'
+                        # This is the "current" semester - but only mark it in_progress
+                        # if it actually has courses without grades (truly in progress).
+                        # If all courses have grades, it's completed.
+                        courses_in_sem = data.get('courses', [])
+                        has_ungarded = any(
+                            not c.get('grade') or c.get('status') == 'in_progress'
+                            for c in courses_in_sem
+                        )
+                        data['status'] = 'in_progress' if has_ungarded else 'completed'
                     else:
                         # Future semester = future
                         data['status'] = 'future'
@@ -315,12 +346,13 @@ class SemesterTimelineView(generics.RetrieveAPIView):
             'C+': 2.3, 'C': 2.0, 'C-': 1.7,
             'D+': 1.3, 'D': 1.0,
             'F': 0.0,
-            'S': None,  # Satisfactory - not counted in GPA
-            'P': None,  # Pass - not counted in GPA
-            'T': None,  # Transfer - not counted in GPA
-            'W': None,  # Withdrawn - not counted
-            'I': None,  # Incomplete - not counted
-            'IP': None  # In Progress - not counted
+            'S': None,   # Satisfactory - not counted in GPA
+            'P': None,   # Pass (legacy P/F grading) - not counted in GPA
+            'NP': None,  # No Pass (legacy P/F grading) - not counted in GPA
+            'T': None,   # Transfer - not counted in GPA
+            'W': None,   # Withdrawn - not counted
+            'I': None,   # Incomplete - not counted
+            'IP': None   # In Progress - not counted
         }
         
         total_quality_points = 0.0

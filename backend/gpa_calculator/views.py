@@ -18,7 +18,11 @@ GRADE_POINTS = {
     'B+': 3.3, 'B': 3.0, 'B-': 2.7,
     'C+': 2.3, 'C': 2.0, 'C-': 1.7,
     'D+': 1.3, 'D': 1.0,
-    'F': 0.0, 'W': None, 'I': None, 'IP': None
+    'F': 0.0,
+    'P': None,   # Pass (legacy P/F grading) - not counted in GPA
+    'NP': None,  # No Pass (legacy P/F grading) - not counted in GPA
+    'S': None,   # Satisfactory - not counted in GPA
+    'W': None, 'I': None, 'IP': None
 }
 
 

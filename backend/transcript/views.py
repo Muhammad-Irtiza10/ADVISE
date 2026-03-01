@@ -585,12 +585,18 @@ def _clean_transcript_df(df: pd.DataFrame) -> pd.DataFrame:
         df.loc[df['grade'] == 'NAN', 'grade'] = ''
         df.loc[df['grade'] == 'NONE', 'grade'] = ''
         
-        # ❌ Remove NP (No Pass) and W (Withdrawn) grades
-        invalid_grades = ['NP', 'W']
-        df = df[~df['grade'].isin(invalid_grades)]
+        # ❌ Remove W (Withdrawn) grades - withdrawn courses don't count toward anything
+        df = df[df['grade'] != 'W'].copy()  # .copy() prevents pandas CoW SettingWithCopyWarning
+        
+        # ⚠️ NP (No Pass) = treat as 'failed' instead of removing
+        # NP is a legacy P/F grade meaning the student attempted but did not pass.
+        # Removing it entirely would erase the attempt; keeping it as 'failed'
+        # lets the system know the course was taken but not completed.
+        np_mask = df['grade'].str.strip().str.upper() == 'NP'
+        df.loc[np_mask, 'status'] = 'failed'
         
         # Reset index after filtering
-        df.reset_index(drop=True, inplace=True)
+        df = df.reset_index(drop=True)
     
     # -------------------------------------------------
     # ✅ Mark IP grade courses as in_progress
@@ -613,13 +619,15 @@ def _clean_transcript_df(df: pd.DataFrame) -> pd.DataFrame:
         # BUT never NP or W grades
         
         mask_valid = (
-            # Has a valid grade and completed status (not NP, not W)
+            # Has a valid grade and completed status (not W)
             ((df['status'] == 'completed') & 
              (df['grade'].str.strip() != '') & 
-             (~df['grade'].isin(['NP', 'W']))) |
-            # OR is in_progress with IP or empty grade (not NP, not W)
+             (~df['grade'].isin(['W']))) |
+            # OR is in_progress with IP or empty grade (not W)
             ((df['status'] == 'in_progress') & 
-             (~df['grade'].isin(['NP', 'W'])))
+             (~df['grade'].isin(['W']))) |
+            # OR is failed (NP = No Pass legacy grade - attempted but not completed)
+            (df['status'] == 'failed')
         )
         df = df[mask_valid]
     
@@ -634,16 +642,15 @@ def _clean_transcript_df(df: pd.DataFrame) -> pd.DataFrame:
         )
     
     # -------------------------------------------------
-    # ✅ ABSOLUTE FINAL CLEANUP: Remove NP/W grades (bulletproof)
+    # ✅ ABSOLUTE FINAL CLEANUP: Remove only W grades (bulletproof)
+    # NP grades are kept as 'failed' - do NOT remove them here
     # -------------------------------------------------
     if 'grade' in df.columns:
         # Normalize and clean thoroughly
         df['grade'] = df['grade'].astype(str).str.strip().str.upper()
         
-        # Remove any row where grade is exactly NP or W (bulletproof approach)
-        # Using multiple methods to catch all cases
-        df = df[~((df['grade'] == 'NP') | (df['grade'] == 'W'))]
-        df = df[~df['grade'].str.match('^NP$', na=False)]
+        # Remove W (Withdrawn) only - NP is intentionally kept as 'failed'
+        df = df[df['grade'] != 'W']
         df = df[~df['grade'].str.match('^W$', na=False)]
         
         df.reset_index(drop=True, inplace=True)

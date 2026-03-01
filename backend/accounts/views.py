@@ -1,11 +1,12 @@
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import authenticate
 from django.core.mail import send_mail
 from django.conf import settings
+from django.db import models as django_models
 from .models import User, Program
 from .serializers import UserRegistrationSerializer, UserSerializer, ProgramSerializer
 from advising.models import Advisor
@@ -191,3 +192,47 @@ def upload_profile_picture(request):
         {'message': 'Profile picture uploaded successfully', 'user': serializer.data},
         status=status.HTTP_200_OK
     )
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def search_students(request):
+    """
+    Search students by name or student ID (advisor only).
+    GET /api/auth/students/search/?q=<query>
+    Returns matching students with transcript availability info.
+    """
+    if request.user.user_type != 'advisor':
+        return Response({'error': 'Only advisors can search students'}, status=status.HTTP_403_FORBIDDEN)
+
+    query = request.GET.get('q', '').strip()
+    if len(query) < 2:
+        return Response([])
+
+    from transcript.models import Transcript as TranscriptModel
+    from django.db.models import Exists, OuterRef
+
+    # Annotate each student with whether they have a transcript (single DB query)
+    students = User.objects.filter(
+        django_models.Q(first_name__icontains=query) |
+        django_models.Q(last_name__icontains=query) |
+        django_models.Q(student_id__icontains=query)
+    ).exclude(student_id__isnull=True).exclude(student_id='').annotate(
+        has_transcript_ann=Exists(
+            TranscriptModel.objects.filter(user=OuterRef('pk'))
+        )
+    ).order_by('first_name', 'last_name')[:20]
+
+    results = []
+    for student in students:
+        program_name = student.program.name if student.program else ''
+        results.append({
+            'id': student.id,
+            'first_name': student.first_name,
+            'last_name': student.last_name,
+            'student_id': student.student_id or '',
+            'program': program_name,
+            'has_transcript': student.has_transcript_ann,
+        })
+
+    return Response(results)

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Upload, FileText, Search, Filter, ArrowRight, CheckCircle2, Clock, Circle } from "lucide-react";
+import { Upload, FileText, Search, Filter, ArrowRight, CheckCircle2, Clock, Circle, Users, UserCheck, X, LogOut } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,15 @@ interface FlowchartCourse {
   semester: string;
   status?: string;
   grade?: string;
+}
+
+interface StudentSearchResult {
+  id: number;
+  first_name: string;
+  last_name: string;
+  student_id: string;
+  program: string;
+  has_transcript: boolean;
 }
 
 interface TranscriptData {
@@ -67,11 +76,24 @@ const Transcript = () => {
   const [userType, setUserType] = useState<string | null>(null);
   const [currentStudentId, setCurrentStudentId] = useState<string | null>(null);
 
+  // Advisor student session state
+  const [studentQuery, setStudentQuery] = useState("");
+  const [studentResults, setStudentResults] = useState<StudentSearchResult[]>([]);
+  const [studentSearchLoading, setStudentSearchLoading] = useState(false);
+  const [showResults, setShowResults] = useState(false);
+  // sessionType: 'loaded' = loaded from existing student account, 'uploaded' = advisor uploaded CSV
+  const [sessionType, setSessionType] = useState<'loaded' | 'uploaded' | null>(null);
+  const [currentStudentName, setCurrentStudentName] = useState<string | null>(null);
+
   useEffect(() => {
     const storedUserType = localStorage.getItem("user_type");
     const storedStudentId = localStorage.getItem("current_student_id");
+    const storedSessionType = localStorage.getItem("advisor_session_type") as 'loaded' | 'uploaded' | null;
+    const storedStudentName = localStorage.getItem("current_student_name");
     setUserType(storedUserType);
     setCurrentStudentId(storedStudentId);
+    setSessionType(storedSessionType);
+    setCurrentStudentName(storedStudentName);
     
     fetchTranscript();
     fetchFlowchartData();
@@ -184,9 +206,13 @@ const Transcript = () => {
       const userType = localStorage.getItem("user_type");
       if (userType === 'advisor' && response.data.student_id) {
         localStorage.setItem("current_student_id", response.data.student_id);
+        localStorage.setItem("advisor_session_type", "uploaded");
         if (response.data.student_name) {
           localStorage.setItem("current_student_name", response.data.student_name);
+          setCurrentStudentName(response.data.student_name);
         }
+        setCurrentStudentId(response.data.student_id);
+        setSessionType("uploaded");
         // Clear any cached schedule data and temporary major selection when switching students
         sessionStorage.removeItem("scheduleResults");
         sessionStorage.removeItem("advisor_temp_major");
@@ -245,7 +271,7 @@ const Transcript = () => {
   const handleReset = async () => {
     // Show confirmation dialog
     const confirmed = window.confirm(
-      "Are you sure you want to reset this transcript? This will delete the current student's transcript data and clear your advisor context."
+      "Are you sure you want to reset this transcript? This will permanently delete the uploaded transcript data from the database."
     );
     
     if (!confirmed) return;
@@ -264,7 +290,7 @@ const Transcript = () => {
         return;
       }
       
-      // Delete the transcript
+      // Delete the transcript from DB
       console.log("Calling DELETE API with student_id:", studentId);
       const response = await axios.delete(`${API_BASE_URL}/transcript/delete/?student_id=${studentId}`, {
         headers: {
@@ -277,16 +303,18 @@ const Transcript = () => {
       // Clear localStorage
       localStorage.removeItem("current_student_id");
       localStorage.removeItem("current_student_name");
+      localStorage.removeItem("advisor_session_type");
       
       // Clear any cached schedule data and temporary major selection
       sessionStorage.removeItem("scheduleResults");
       sessionStorage.removeItem("advisor_temp_major");
-      console.log("[TRANSCRIPT] Cleared cached schedule data and major selection after reset");
       
       // Clear state
       setTranscript(null);
       setCurrentStudentId(null);
-      setSuccessMessage("Transcript reset successfully. You can now upload a new transcript.");
+      setCurrentStudentName(null);
+      setSessionType(null);
+      setSuccessMessage("Transcript deleted successfully. You can now upload a new transcript or load a student by account.");
       
       // Refresh the page after a short delay
       setTimeout(() => {
@@ -294,11 +322,87 @@ const Transcript = () => {
       }, 1500);
     } catch (err: any) {
       console.error("Error resetting transcript:", err);
-      console.error("Error response:", err.response);
       setError(err.response?.data?.error || "Failed to reset transcript. Please try again.");
     } finally {
       setLoading(false);
     }
+  };
+
+  // Search students by name or ID (advisor only)
+  const searchStudents = async (query: string) => {
+    if (query.length < 2) {
+      setStudentResults([]);
+      setShowResults(false);
+      return;
+    }
+    try {
+      setStudentSearchLoading(true);
+      const token = localStorage.getItem("access_token");
+      const response = await axios.get(`${API_BASE_URL}/auth/students/search/?q=${encodeURIComponent(query)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setStudentResults(response.data);
+      setShowResults(true);
+    } catch (err) {
+      console.error("Error searching students:", err);
+      setStudentResults([]);
+    } finally {
+      setStudentSearchLoading(false);
+    }
+  };
+
+  // Load an existing student's data into the advisor session (no DB changes)
+  const handleLoadStudent = async (student: StudentSearchResult) => {
+    if (!student.has_transcript) {
+      setError(`${student.first_name} ${student.last_name} does not have a transcript uploaded yet.`);
+      setShowResults(false);
+      setStudentQuery("");
+      return;
+    }
+    setShowResults(false);
+    setStudentQuery("");
+    setError(null);
+
+    // Store student context in localStorage
+    localStorage.setItem("current_student_id", student.student_id);
+    localStorage.setItem("current_student_name", `${student.first_name} ${student.last_name}`);
+    localStorage.setItem("advisor_session_type", "loaded");
+    sessionStorage.removeItem("scheduleResults");
+    sessionStorage.removeItem("advisor_temp_major");
+
+    setCurrentStudentId(student.student_id);
+    setCurrentStudentName(`${student.first_name} ${student.last_name}`);
+    setSessionType("loaded");
+
+    // Fetch their transcript
+    await fetchTranscript();
+    await fetchFlowchartData();
+    setSuccessMessage(`Session started for ${student.first_name} ${student.last_name} (${student.student_id})`);
+  };
+
+  // End advisor session for a student loaded by account - NO database deletion
+  const handleEndSession = () => {
+    const confirmed = window.confirm(
+      `End session for ${currentStudentName || currentStudentId}? Their data will NOT be deleted from the database.`
+    );
+    if (!confirmed) return;
+
+    // Clear advisor session state only - no DB delete
+    localStorage.removeItem("current_student_id");
+    localStorage.removeItem("current_student_name");
+    localStorage.removeItem("advisor_session_type");
+    sessionStorage.removeItem("scheduleResults");
+    sessionStorage.removeItem("advisor_temp_major");
+
+    setTranscript(null);
+    setCurrentStudentId(null);
+    setCurrentStudentName(null);
+    setSessionType(null);
+    setSuccessMessage("Session ended. Student data is safe in the database.");
+
+    setTimeout(() => {
+      window.location.href = "/dashboard";
+    }, 1500);
   };
 
   const courses = transcript?.courses || [];
@@ -415,6 +519,125 @@ const Transcript = () => {
         </Card>
       )}
 
+      {/* Advisor: Find Student by Account (only when no active session) */}
+      {userType === 'advisor' && !currentStudentId && (
+        <Card className="glass-card border-primary/30 bg-primary/5 mb-6">
+          <CardContent className="p-6">
+            <div className="flex items-center gap-2 mb-3">
+              <Users className="w-5 h-5 text-primary" />
+              <h3 className="text-lg font-display font-semibold text-foreground">Find Student by Account</h3>
+            </div>
+            <p className="text-sm text-muted-foreground mb-4">
+              Search for a student who already has an account to load their transcript and data for this session. 
+              Their data will <strong>not</strong> be modified or deleted.
+            </p>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground z-10" />
+              <Input
+                placeholder="Search by student name or ID..."
+                value={studentQuery}
+                onChange={(e) => {
+                  setStudentQuery(e.target.value);
+                  searchStudents(e.target.value);
+                }}
+                onFocus={() => studentResults.length > 0 && setShowResults(true)}
+                className="pl-10 bg-secondary/50 border-border"
+              />
+              {studentSearchLoading && (
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">Searching...</span>
+              )}
+              {/* Search Results Dropdown */}
+              {showResults && studentResults.length > 0 && (
+                <div className="absolute z-50 w-full mt-1 bg-background border border-border rounded-lg shadow-lg max-h-64 overflow-y-auto">
+                  {studentResults.map((student) => (
+                    <button
+                      key={student.id}
+                      className="w-full flex items-center justify-between px-4 py-3 hover:bg-secondary/50 transition-colors text-left border-b border-border/50 last:border-0"
+                      onClick={() => handleLoadStudent(student)}
+                    >
+                      <div>
+                        <span className="font-medium text-foreground">{student.first_name} {student.last_name}</span>
+                        <span className="ml-2 text-xs text-muted-foreground">({student.student_id})</span>
+                        {student.program && (
+                          <span className="ml-2 text-xs text-muted-foreground">• {student.program}</span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {student.has_transcript ? (
+                          <span className="text-xs px-2 py-0.5 rounded-full bg-green-500/10 text-green-500 border border-green-500/20">
+                            Has Transcript
+                          </span>
+                        ) : (
+                          <span className="text-xs px-2 py-0.5 rounded-full bg-yellow-500/10 text-yellow-500 border border-yellow-500/20">
+                            No Transcript
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {showResults && studentResults.length === 0 && studentQuery.length >= 2 && !studentSearchLoading && (
+                <div className="absolute z-50 w-full mt-1 bg-background border border-border rounded-lg shadow-lg px-4 py-3 text-sm text-muted-foreground">
+                  No students found matching "{studentQuery}"
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Advisor: Active Session Banner */}
+      {userType === 'advisor' && currentStudentId && (
+        <Card className={cn(
+          "glass-card mb-6",
+          sessionType === 'loaded' ? "border-blue-500/40 bg-blue-500/5" : "border-orange-500/40 bg-orange-500/5"
+        )}>
+          <CardContent className="p-4">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <UserCheck className={cn("w-5 h-5", sessionType === 'loaded' ? "text-blue-400" : "text-orange-400")} />
+                <div>
+                  <p className="font-semibold text-foreground">
+                    {sessionType === 'loaded' ? "Viewing Student Account" : "Uploaded Transcript Session"}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {currentStudentName ? `${currentStudentName} • ` : ""}{currentStudentId}
+                    {sessionType === 'loaded'
+                      ? " — loaded from student's account (data is safe)"
+                      : " — uploaded by advisor"}
+                  </p>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                {sessionType === 'loaded' ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-2 border-blue-500/50 text-blue-400 hover:bg-blue-500/10"
+                    onClick={handleEndSession}
+                  >
+                    <LogOut className="w-4 h-4" />
+                    End Session
+                  </Button>
+                ) : (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    className="gap-2"
+                    onClick={handleReset}
+                    disabled={loading}
+                  >
+                    <X className="w-4 h-4" />
+                    Reset & Delete
+                  </Button>
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Upload Section */}
       <Card className="glass-card border-border/50 mb-6">
         <CardContent className="p-6">
@@ -422,7 +645,9 @@ const Transcript = () => {
             <div className="flex-1">
               <h3 className="text-lg font-display font-semibold text-foreground mb-2">Upload Transcript</h3>
               <p className="text-sm text-muted-foreground mb-4">
-                Upload your official transcript CSV to automatically extract and update your course records
+                {userType === 'advisor'
+                  ? "Upload a student's transcript CSV for students without an account, or to refresh an existing account's transcript."
+                  : "Upload your official transcript CSV to automatically extract and update your course records"}
               </p>
               <div className="flex items-center gap-3">
                 <input
@@ -441,16 +666,6 @@ const Transcript = () => {
                   <Upload className="w-4 h-4" />
                   {uploading ? "Uploading..." : "Upload CSV"}
                 </Button>
-                {userType === 'advisor' && currentStudentId && (
-                  <Button
-                    variant="destructive"
-                    className="gap-2"
-                    onClick={handleReset}
-                    disabled={loading}
-                  >
-                    Reset Transcript
-                  </Button>
-                )}
                 <span className="text-xs text-muted-foreground">Supported formats: CSV</span>
               </div>
             </div>

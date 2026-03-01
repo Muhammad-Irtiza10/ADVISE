@@ -965,12 +965,25 @@ def book_for_student(request):
             status=status.HTTP_404_NOT_FOUND
         )
     
+    # Parse date and time strings to proper objects
+    date_str = request.data.get('date')
+    time_str = request.data.get('time')
+    
+    try:
+        appointment_date = datetime.datetime.strptime(date_str, '%Y-%m-%d').date()
+        appointment_time = datetime.datetime.strptime(time_str, '%H:%M').time()
+    except (ValueError, TypeError) as e:
+        return Response(
+            {'error': f'Invalid date or time format: {str(e)}'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
     # Create appointment (already confirmed since advisor is booking)
     appointment = Appointment.objects.create(
         student=student,
         advisor=advisor,
-        date=request.data.get('date'),
-        time=request.data.get('time'),
+        date=appointment_date,
+        time=appointment_time,
         duration=request.data.get('duration', 30),
         location=request.data.get('location', 'K-136, Building K'),
         reason=request.data.get('reason'),
