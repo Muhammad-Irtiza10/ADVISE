@@ -3,7 +3,6 @@ Calendar Service - Generate ICS (iCalendar) content for Outlook/Teams integratio
 """
 import datetime
 import uuid
-from django.conf import settings
 
 
 def create_ics_content(meeting_data, recipients, method='REQUEST'):
@@ -48,13 +47,9 @@ def create_ics_content(meeting_data, recipients, method='REQUEST'):
     description = escape_ics(meeting_data.get('description', ''))
     location = escape_ics(meeting_data.get('location', 'Online'))
     
-    # Get organizer email from settings
-    from_email = settings.DEFAULT_FROM_EMAIL
-    # Extract email from "Name <email@example.com>" format
-    if '<' in from_email and '>' in from_email:
-        organizer_email = from_email.split('<')[1].split('>')[0]
-    else:
-        organizer_email = from_email
+    # Organizer email MUST match the actual SMTP From: address (autoadvise6@gmail.com).
+    # If this differs from DEFAULT_FROM_EMAIL, Outlook silently drops the calendar invite.
+    organizer_email = "autoadvise6@gmail.com"
     
     attendee_lines = []
     for recipient in recipients:
@@ -88,10 +83,30 @@ def create_ics_content(meeting_data, recipients, method='REQUEST'):
         "END:VEVENT",
         "END:VCALENDAR"
     ]
-    
-    return "\r\n".join([line for line in ics_body if line]) + "\r\n"
+
+    raw = "\r\n".join([line for line in ics_body if line]) + "\r\n"
+
+    # RFC 5545 §3.1 — fold lines longer than 75 octets so Outlook/Teams can
+    # parse them correctly (continuation lines start with a single SPACE)
+    def fold_line(line):
+        if len(line.encode("utf-8")) <= 75:
+            return line
+        chunks = []
+        while len(line.encode("utf-8")) > 75:
+            # Slice at 75 byte boundary (safe for ASCII-heavy ICS content)
+            chunks.append(line[:75])
+            line = " " + line[75:]
+        chunks.append(line)
+        return "\r\n".join(chunks)
+
+    folded_lines = []
+    for line in raw.split("\r\n"):
+        folded_lines.append(fold_line(line))
+    return "\r\n".join(folded_lines)
 
 
 def generate_appointment_uid(appointment):
-    """Generate unique ID for appointment calendar event"""
-    return f"{appointment.id}-{appointment.student.student_id}-{appointment.date}@aurak.advising"
+    """Generate a stable unique ID for an appointment's calendar event.
+    Falls back to appointment.student.id if student_id is not set."""
+    student_ref = getattr(appointment.student, 'student_id', None) or appointment.student.id
+    return f"{appointment.id}-{student_ref}-{appointment.date}@aurak.advising"

@@ -70,12 +70,9 @@ MIDDLEWARE = [
 AUTH_USER_MODEL = 'accounts.User'
 
 # CORS settings
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",  # Vite default port
-    "http://localhost:8080",  # Vite alternate port
-    "http://localhost:3000",
-]
 
+# Allow all localhost ports for development
+CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOW_CREDENTIALS = True
 
 # REST Framework settings

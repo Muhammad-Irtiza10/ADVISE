@@ -29,6 +29,7 @@ from .services.email_service import (
     send_reschedule_notification,
     send_all_pending_reminders,
     sync_rsvp_from_inbox,
+    send_advisor_booked_appointment,
 )
 
 # ========================================
@@ -153,10 +154,21 @@ def get_available_slots(request):
                 'message': 'Advisor is on leave and no substitute assigned'
             })
     
+    # When the advisor is fetching slots on behalf of a student, they pass
+    # student_email so the student's class schedule / busy slots are respected.
+    student = request.user
+    student_email_param = request.query_params.get('student_email')
+    if student_email_param:
+        from accounts.models import User as AccountUser
+        try:
+            student = AccountUser.objects.get(email=student_email_param)
+        except AccountUser.DoesNotExist:
+            pass  # Fall back to the requesting user (advisor); schedule won't be checked
+
     slots = generate_available_slots(
-        advisor, date_obj, duration, student=request.user, buffer_hours=3
+        advisor, date_obj, duration, student=student, buffer_hours=0
     )
-    
+
     return Response({
         'slots': slots,
         'advisor_id': advisor.id,
@@ -197,9 +209,18 @@ def book_appointment(request):
     # Create appointment
     appointment = serializer.save()
 
+    # Persist the calendar UID immediately so CANCEL ICS always references the same event
+    from advising.services.calendar_service import generate_appointment_uid
+    if not appointment.calendar_uid:
+        appointment.calendar_uid = generate_appointment_uid(appointment)
+        appointment.save(update_fields=["calendar_uid"])
+
     # Notify advisor of new request + acknowledge student
-    send_appointment_notification_to_advisor(appointment)
-    send_appointment_request_received(appointment)
+    try:
+        send_appointment_notification_to_advisor(appointment)
+        send_appointment_request_received(appointment)
+    except Exception as e:
+        print(f"[BOOK] Email notification failed: {e}")
 
     return Response(
         {
@@ -252,7 +273,10 @@ def cancel_appointment(request, appointment_id):
     appointment.rejection_reason = reason
     appointment.save()
 
-    send_appointment_cancellation(appointment, reason)
+    try:
+        send_appointment_cancellation(appointment, reason)
+    except Exception as e:
+        print(f"[CANCEL] Email notification failed: {e}")
 
     return Response({'message': 'Appointment cancelled successfully'})
 
@@ -341,7 +365,10 @@ def approve_appointment(request, appointment_id):
     appointment.save()
     
     # Send confirmation to student
-    send_appointment_confirmation(appointment)
+    try:
+        send_appointment_confirmation(appointment)
+    except Exception as e:
+        print(f"[APPROVE] Email notification failed: {e}")
     
     return Response({'message': 'Appointment approved successfully'})
 
@@ -373,7 +400,10 @@ def reject_appointment(request, appointment_id):
     appointment.save()
 
     # Send dedicated rejection email (not a cancellation)
-    send_appointment_rejection(appointment)
+    try:
+        send_appointment_rejection(appointment)
+    except Exception as e:
+        print(f"[REJECT] Email notification failed: {e}")
 
     return Response({'message': 'Appointment rejected'})
 
@@ -522,8 +552,9 @@ def reschedule_appointment(request, appointment_id):
         )
     
     # Check if appointment is within 15 minutes
-    appt_datetime = datetime.datetime.combine(appointment.date, appointment.time)
-    if timezone.now() >= appt_datetime - datetime.timedelta(minutes=15):
+    appt_naive = datetime.datetime.combine(appointment.date, appointment.time)
+    appt_aware = timezone.make_aware(appt_naive)
+    if timezone.now() >= appt_aware - datetime.timedelta(minutes=15):
         return Response(
             {'error': 'Cannot reschedule within 15 minutes of appointment time'},
             status=status.HTTP_400_BAD_REQUEST
@@ -547,11 +578,27 @@ def reschedule_appointment(request, appointment_id):
         colleague_emails=appointment.colleague_emails,
         booked_by=appointment.booked_by
     )
+
+    # Reload from DB so all field values are proper Python types (date/time arrive
+    # as raw strings from request.data; Django only converts them on DB read).
+    # Also pre-generate calendar_uid so CANCEL/UPDATE ICS always shares the same UID.
+    from advising.services.calendar_service import generate_appointment_uid
+    new_appointment = Appointment.objects.select_related('student', 'advisor__user').get(pk=new_appointment.pk)
+    if not new_appointment.calendar_uid:
+        new_appointment.calendar_uid = generate_appointment_uid(new_appointment)
+        new_appointment.save(update_fields=['calendar_uid'])
     
-    # Send reschedule notification to advisor with old+new slot details
-    send_reschedule_notification(appointment, new_appointment)
-    # Acknowledge student that the reschedule request was received
-    send_appointment_request_received(new_appointment)
+    # Send reschedule notifications:
+    #  1. ICS CANCEL for the old (now-cancelled) appointment → removes it from both calendars
+    #  2. ICS REQUEST for the new slot → adds tentative event to both advisor & student calendars
+    try:
+        send_appointment_cancellation(appointment, reason="Rescheduled by student")
+    except Exception as e:
+        print(f"[RESCHEDULE] Cancel notification failed: {e}")
+    try:
+        send_reschedule_notification(appointment, new_appointment)
+    except Exception as e:
+        print(f"[RESCHEDULE] Reschedule notification failed: {e}")
 
     serializer = AppointmentSerializer(new_appointment)
     return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -573,74 +620,196 @@ def delete_student_schedule(request, schedule_id):
 @permission_classes([IsAuthenticated])
 def upload_student_schedule(request):
     """
-    Upload schedule file (Excel/CSV) and bulk create schedules
-    POST /api/advising/student-schedule/upload/
-    Body: multipart/form-data with 'file' field
-    Expected columns: Day, Start Time, End Time, Course Name (optional)
+    Upload schedule file (Excel/CSV) and bulk create schedules.
+
+    Supports TWO formats:
+
+    Format A – Simple (any columns named Day, Start Time, End Time):
+        Day       | Start Time | End Time | Course Name (optional)
+        Monday    | 09:00      | 10:30    | CENG 431
+
+    Format B – AURAK university export (auto-detected):
+        Row 1: merged title  e.g. "My Class Schedule"
+        Row 2: CRN | Code | Section | Course Title | Credits | Schedule Type | Time & Location | ... | Instructor
+        Row 3+: data rows where Time & Location cells look like
+                "MON At 9:00AM - 10:15AM On H-204"
+        Multiple time columns are scanned (e.g. WED slot in a second unnamed column).
     """
     import pandas as pd
-    
+    import re
+
     if 'file' not in request.FILES:
-        return Response(
-            {'error': 'No file uploaded'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-    
+        return Response({'error': 'No file uploaded'}, status=status.HTTP_400_BAD_REQUEST)
+
     file = request.FILES['file']
-    
+
+    # ── helpers ────────────────────────────────────────────────────────────
+    DAY_MAP = {
+        'MON': 'Monday', 'TUE': 'Tuesday', 'WED': 'Wednesday',
+        'THU': 'Thursday', 'FRI': 'Friday',
+        'MONDAY': 'Monday', 'TUESDAY': 'Tuesday', 'WEDNESDAY': 'Wednesday',
+        'THURSDAY': 'Thursday', 'FRIDAY': 'Friday',
+    }
+    # Matches  "MON At 9:00AM - 10:15AM On H-204"  or  "WED At 10:30AM - 11:45AM On G-208"
+    TIME_LOC_RE = re.compile(
+        r'(\w+)\s+At\s+(\d{1,2}:\d{2}\s*[AP]M)\s*-\s*(\d{1,2}:\d{2}\s*[AP]M)',
+        re.IGNORECASE
+    )
+
+    def parse_time_location(cell):
+        """Return list of (day_name, start_time, end_time) from a cell string."""
+        results = []
+        if not cell or str(cell).strip() in ('', 'nan', 'NaN'):
+            return results
+        for m in TIME_LOC_RE.finditer(str(cell)):
+            day = DAY_MAP.get(m.group(1).upper())
+            if not day:
+                continue
+            try:
+                start = datetime.datetime.strptime(m.group(2).strip().upper(), '%I:%M%p').time()
+                end   = datetime.datetime.strptime(m.group(3).strip().upper(), '%I:%M%p').time()
+                results.append((day, start, end))
+            except ValueError:
+                pass
+        return results
+
+    def normalize_cols(df):
+        """Rename columns to canonical names regardless of casing/underscores/spaces."""
+        col_map = {c.strip().lower(): c for c in df.columns}
+        rename  = {}
+        for norm, target in {
+            'day': 'Day', 'start time': 'Start Time', 'end time': 'End Time',
+            'course name': 'Course Name', 'start_time': 'Start Time',
+            'end_time': 'End Time', 'course_name': 'Course Name',
+        }.items():
+            if norm in col_map and col_map[norm] != target and target not in df.columns:
+                rename[col_map[norm]] = target
+        return df.rename(columns=rename) if rename else df
+
+    # ── read file ──────────────────────────────────────────────────────────
     try:
-        # Read file with pandas
-        if file.name.endswith('.xlsx') or file.name.endswith('.xls'):
-            df = pd.read_excel(file)
-        elif file.name.endswith('.csv'):
-            df = pd.read_csv(file)
+        def read_df(hdr):
+            if file.name.endswith(('.xlsx', '.xls')):
+                file.seek(0)
+                return pd.read_excel(file, header=hdr)
+            elif file.name.endswith('.csv'):
+                file.seek(0)
+                import io
+                content = file.read().decode('utf-8', errors='replace')
+                lines = content.splitlines()
+                if hdr == 1:
+                    lines = lines[1:]
+                return pd.read_csv(io.StringIO('\n'.join(lines)))
+            return None
+
+        df0 = read_df(0)
+        if df0 is None:
+            return Response({'error': 'Unsupported file format. Use .xlsx, .xls or .csv'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        df0 = normalize_cols(df0)
+        use_simple = all(c in df0.columns for c in ['Day', 'Start Time', 'End Time'])
+
+        if not use_simple:
+            # Try skipping the title row (row 0) and using row 1 as headers
+            df1 = read_df(1)
+            df1 = normalize_cols(df1)
+            use_simple = all(c in df1.columns for c in ['Day', 'Start Time', 'End Time'])
+            df = df1
         else:
-            return Response(
-                {'error': 'Unsupported file format. Please upload Excel or CSV'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        # Validate required columns
-        required_cols = ['Day', 'Start Time', 'End Time']
-        if not all(col in df.columns for col in required_cols):
-            return Response(
-                {'error': f'Missing required columns: {required_cols}'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        # Delete existing schedules for this student
-        StudentSchedule.objects.filter(student=request.user).delete()
-        
-        # Create new schedules
-        created_count = 0
+            df = df0
+
+    except Exception as e:
+        return Response({'error': f'Could not read file: {str(e)}'}, status=status.HTTP_400_BAD_REQUEST)
+
+    # ── delete old schedule ────────────────────────────────────────────────
+    StudentSchedule.objects.filter(student=request.user).delete()
+    created_count = 0
+
+    # ══ FORMAT A — simple Day / Start Time / End Time columns ══════════════
+    if use_simple:
         for _, row in df.iterrows():
             try:
-                # Parse time strings
-                start_time = datetime.datetime.strptime(str(row['Start Time']), '%H:%M').time()
-                end_time = datetime.datetime.strptime(str(row['End Time']), '%H:%M').time()
-                
+                raw_start = str(row['Start Time']).strip()
+                raw_end   = str(row['End Time']).strip()
+                fmt_s = '%H:%M:%S' if raw_start.count(':') == 2 else '%H:%M'
+                fmt_e = '%H:%M:%S' if raw_end.count(':')   == 2 else '%H:%M'
+                start_time = datetime.datetime.strptime(raw_start, fmt_s).time()
+                end_time   = datetime.datetime.strptime(raw_end,   fmt_e).time()
+                day = str(row['Day']).strip()
+                if day not in ('Monday','Tuesday','Wednesday','Thursday','Friday'):
+                    day = DAY_MAP.get(day.upper()[:3], day)
+                cname = str(row.get('Course Name', '') or '').strip()
                 StudentSchedule.objects.create(
                     student=request.user,
-                    day_of_week=str(row['Day']).strip(),
+                    day_of_week=day,
                     start_time=start_time,
                     end_time=end_time,
-                    course_name=row.get('Course Name', ''),
+                    course_name=cname,
                     is_recurring=True
                 )
                 created_count += 1
-            except Exception as e:
-                continue  # Skip invalid rows
-        
-        return Response({
-            'message': f'Successfully uploaded {created_count} schedule entries',
-            'count': created_count
-        }, status=status.HTTP_201_CREATED)
-    
-    except Exception as e:
+            except Exception:
+                continue
+
+    # ══ FORMAT B — AURAK university export with Time & Location cells ══════
+    else:
+        # Find column that is named "Time & Location" (case-insensitive) OR
+        # any column whose cells predominantly match the time pattern.
+        time_cols = [c for c in df.columns
+                     if 'time' in str(c).lower() and 'location' in str(c).lower()]
+        # Also scan unnamed/extra columns for cells that match the pattern
+        for col in df.columns:
+            if col in time_cols:
+                continue
+            sample = df[col].dropna().astype(str).head(10)
+            if sample.apply(lambda v: bool(TIME_LOC_RE.search(v))).any():
+                time_cols.append(col)
+
+        if not time_cols:
+            return Response(
+                {'error': (
+                    'Could not detect schedule columns. '
+                    'Expected either "Day / Start Time / End Time" columns or '
+                    '"Time & Location" cells like "MON At 9:00AM - 10:15AM On H-204". '
+                    f'Found columns: {list(df.columns)}'
+                )},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Determine course name column
+        course_col = next(
+            (c for c in df.columns if str(c).strip().lower() in ('course title', 'course name', 'course')),
+            None
+        )
+
+        for _, row in df.iterrows():
+            course_name = str(row[course_col]).strip() if course_col and str(row[course_col]) not in ('nan','') else ''
+            for col in time_cols:
+                for (day, start_time, end_time) in parse_time_location(row[col]):
+                    try:
+                        StudentSchedule.objects.create(
+                            student=request.user,
+                            day_of_week=day,
+                            start_time=start_time,
+                            end_time=end_time,
+                            course_name=course_name,
+                            is_recurring=True
+                        )
+                        created_count += 1
+                    except Exception:
+                        continue
+
+    if created_count == 0:
         return Response(
-            {'error': f'Error processing file: {str(e)}'},
+            {'error': 'No valid schedule rows found. Check that times follow HH:MM or "MON At 9:00AM - 10:15AM" format.'},
             status=status.HTTP_400_BAD_REQUEST
         )
+
+    return Response(
+        {'message': f'Successfully uploaded {created_count} schedule entries', 'count': created_count},
+        status=status.HTTP_201_CREATED
+    )
 
 
 @api_view(['GET'])
@@ -702,7 +871,10 @@ def advisor_cancel_appointment(request, appointment_id):
     appointment.save()
     
     # Send cancellation notification
-    send_appointment_cancellation(appointment, reason)
+    try:
+        send_appointment_cancellation(appointment, reason)
+    except Exception as e:
+        print(f"[ADVISOR_CANCEL] Email notification failed: {e}")
     
     return Response({'message': 'Appointment cancelled successfully'})
 
@@ -806,10 +978,22 @@ def book_for_student(request):
         colleague_emails=request.data.get('additional_students', []),
         booked_by='Advisor Portal'
     )
-    
-    # Send confirmation to student
-    send_appointment_confirmation(appointment)
-    
+
+    # Persist calendar UID immediately
+    from advising.services.calendar_service import generate_appointment_uid
+    if not appointment.calendar_uid:
+        appointment.calendar_uid = generate_appointment_uid(appointment)
+        appointment.save(update_fields=["calendar_uid"])
+
+    # Reload from DB so all fields are proper Python types (avoids naive/aware datetime issues)
+    appointment = Appointment.objects.select_related('student', 'advisor__user').get(pk=appointment.pk)
+
+    # Send confirmed ICS invite to both student and advisor
+    try:
+        send_advisor_booked_appointment(appointment)
+    except Exception as e:
+        print(f"[BOOK_FOR_STUDENT] Email notification failed: {e}")
+
     serializer = AppointmentSerializer(appointment)
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 

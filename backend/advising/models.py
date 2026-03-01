@@ -201,8 +201,19 @@ class StudentSchedule(models.Model):
     start_time = models.TimeField()
     end_time = models.TimeField()
     
+    SCHEDULE_TYPE_CHOICES = [
+        ('class', 'Class Schedule'),
+        ('other', 'Other Weekly Commitment'),
+    ]
+
     course_name = models.CharField(max_length=200, blank=True, null=True)
     is_recurring = models.BooleanField(default=True, help_text="Recurring weekly commitment")
+    schedule_type = models.CharField(
+        max_length=10,
+        choices=SCHEDULE_TYPE_CHOICES,
+        default='class',
+        help_text="Type of weekly commitment: class or other (e.g., tutoring)"
+    )
     
     created_at = models.DateTimeField(auto_now_add=True)
     

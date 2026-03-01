@@ -4,7 +4,7 @@ Slot Availability Logic - Calculate available appointment time slots
 import datetime
 from ..models import (
     Advisor, Appointment, AdvisorSchedule, AdvisorBusySlot,
-    AdvisorLeave, PublicHoliday, StudentSchedule
+    AdvisorLeave, PublicHoliday, StudentSchedule, StudentBusySlot
 )
 
 
@@ -97,29 +97,35 @@ def get_advisor_busy_times(advisor, date_obj):
 
 def get_student_busy_times(student, date_obj):
     """
-    Get student's busy times (class schedule + existing appointments).
+    Get student's busy times (class schedule + one-time events + existing appointments).
     Returns list of (start_time, end_time) tuples
     """
     busy_slots = []
     
-    # 1. Class schedule (recurring)
+    # 1. Class schedule (recurring weekly)
     day_name = date_obj.strftime("%A")
     classes = StudentSchedule.objects.filter(
         student=student,
         day_of_week=day_name,
         is_recurring=True
     )
-    
     for cls in classes:
         busy_slots.append((cls.start_time, cls.end_time))
     
-    # 2. Existing appointments
+    # 2. One-time busy slots (e.g. club meetings, lab sessions added manually)
+    one_time = StudentBusySlot.objects.filter(
+        student=student,
+        date=date_obj
+    )
+    for slot in one_time:
+        busy_slots.append((slot.start_time, slot.end_time))
+
+    # 3. Existing appointments
     appointments = Appointment.objects.filter(
         student=student,
         date=date_obj,
         status__in=['confirmed', 'pending', 'reschedule_pending', 'completed']
     )
-    
     for appt in appointments:
         end_time = (
             datetime.datetime.combine(date_obj, appt.time) +

@@ -146,6 +146,85 @@ const CAL_COLOR: Record<string, string> = {
 const ALL_STATUSES = Object.keys(STATUS_CONFIG);
 
 // ─────────────────────────────────────────────────────────────────────────────
+// BookSlotPicker – shows available time slots for a given date/duration
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface BookSlotPickerProps {
+  date: string;
+  duration: number;
+  studentEmail: string;
+  selectedTime: string;
+  onSelect: (time: string) => void;
+  authHeaders: () => Record<string, string>;
+  API_BASE: string;
+  advisorId?: number | null;
+}
+
+const BookSlotPicker = ({
+  date,
+  duration,
+  studentEmail,
+  selectedTime,
+  onSelect,
+  authHeaders,
+  API_BASE,
+  advisorId,
+}: BookSlotPickerProps) => {
+  const [slots, setSlots] = useState<string[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!date || !advisorId) return;
+    setLoading(true);
+    setSlots([]);
+    const params = new URLSearchParams({
+      advisor_id: String(advisorId),
+      date,
+      duration: String(duration),
+    });
+    if (studentEmail) params.set("student_email", studentEmail);
+    fetch(
+      `${API_BASE}/advising/available-slots/?${params.toString()}`,
+      { headers: authHeaders() }
+    )
+      .then((r) => (r.ok ? r.json() : Promise.reject(r)))
+      .then((data) => setSlots(data.slots || []))
+      .catch(() => setSlots([]))
+      .finally(() => setLoading(false));
+  }, [date, duration, advisorId, studentEmail]);
+
+  if (!advisorId) return null;
+
+  if (loading)
+    return <p className="text-sm text-muted-foreground py-2">Loading available slots…</p>;
+
+  if (slots.length === 0)
+    return <p className="text-sm text-muted-foreground py-2">No available slots for this date.</p>;
+
+  return (
+    <div className="space-y-1.5">
+      <label className="text-sm font-medium">Available Time Slots</label>
+      <div className="flex flex-wrap gap-2">
+        {slots.map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => onSelect(t)}
+            className={`px-3 py-1 rounded-md border text-sm transition-colors ${
+              selectedTime === t
+                ? "bg-primary text-primary-foreground border-primary"
+                : "bg-background hover:bg-accent border-input"
+            }`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Component
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -352,9 +431,13 @@ const AdvisorDashboard = () => {
     (a) => a.status === "pending_attendance"
   ).length;
 
+  // Requests tab: always scoped to pending / reschedule_pending only
+  const pendingRequests = appointments.filter((a) =>
+    ["pending", "reschedule_pending"].includes(a.status)
+  );
   const filteredRequests = filterStatus && filterStatus !== "all"
-    ? appointments.filter((a) => a.status === filterStatus)
-    : appointments;
+    ? pendingRequests.filter((a) => a.status === filterStatus)
+    : pendingRequests;
 
   const upcomingConfirmed = appointments
     .filter((a) => a.status === "confirmed" && a.date >= todayStr)
@@ -625,7 +708,7 @@ const AdvisorDashboard = () => {
   };
 
   const handleApplyLeave = async () => {
-    if (!leaveStart || !leaveEnd || !leaveReason.trim()) {
+    if (!leaveStart || !leaveEnd) {
       toast({ title: "Missing Fields", description: "Start date, end date and reason are required.", variant: "destructive" });
       return;
     }
@@ -855,12 +938,11 @@ const AdvisorDashboard = () => {
       </div>
 
       {/* Stats bar */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
         {[
           { label: "Pending Requests",      value: pendingCount,          icon: AlertCircle,  color: "text-orange-500" },
           { label: "Today's Appointments",  value: todayCount,            icon: CalendarIcon, color: "text-green-500"  },
           { label: "Pending Attendance",    value: pendingAttendanceCount, icon: Clock,        color: "text-purple-500" },
-          { label: "Leave Days Remaining",  value: leaveDaysRemaining,    icon: Plane,        color: "text-blue-500"   },
         ].map(({ label, value, icon: Icon, color }) => (
           <Card key={label}>
             <CardContent className="p-4 flex items-center gap-3">
@@ -897,26 +979,23 @@ const AdvisorDashboard = () => {
               <div className="flex items-center justify-between flex-wrap gap-3">
                 <CardTitle className="flex items-center gap-2">
                   <ClipboardList className="w-5 h-5" />
-                  All Appointments
+                  Pending Requests
                 </CardTitle>
                 <Select value={filterStatus} onValueChange={setFilterStatus}>
                   <SelectTrigger className="w-48">
-                    <SelectValue placeholder="All statuses" />
+                    <SelectValue placeholder="All pending" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All statuses</SelectItem>
-                    {ALL_STATUSES.map((s) => (
-                      <SelectItem key={s} value={s}>
-                        {STATUS_CONFIG[s].label}
-                      </SelectItem>
-                    ))}
+                    <SelectItem value="all">All pending</SelectItem>
+                    <SelectItem value="pending">{STATUS_CONFIG["pending"].label}</SelectItem>
+                    <SelectItem value="reschedule_pending">{STATUS_CONFIG["reschedule_pending"].label}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </CardHeader>
             <CardContent>
               {filteredRequests.length === 0 ? (
-                <p className="text-muted-foreground text-sm">No appointments match the filter.</p>
+                <p className="text-muted-foreground text-sm">No pending requests.</p>
               ) : (
                 <div className="space-y-4">
                   {filteredRequests.map((apt) => (
@@ -1057,16 +1136,36 @@ const AdvisorDashboard = () => {
                   <Input type="email" placeholder="student@aurak.ac.ae" value={bookStudentEmail} onChange={(e) => setBookStudentEmail(e.target.value)} />
                 </div>
 
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label>Date *</Label>
-                    <Input type="date" value={bookDate} onChange={(e) => setBookDate(e.target.value)} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Time *</Label>
-                    <Input type="time" value={bookTime} onChange={(e) => setBookTime(e.target.value)} />
-                  </div>
+                <div className="space-y-1.5">
+                  <Label>Date *</Label>
+                  <Input
+                    type="date"
+                    value={bookDate}
+                    onChange={(e) => {
+                      setBookDate(e.target.value);
+                      setBookTime("");
+                    }}
+                  />
                 </div>
+
+                {/* Slot picker — fetches when date + student email are both set */}
+                {bookDate && (() => {
+                  const advisorId = (appointments[0] as any)?.advisor_id ||
+                    (appointments[0] as any)?.advisor ||
+                    null;
+                  return (
+                    <BookSlotPicker
+                      date={bookDate}
+                      duration={parseInt(bookDuration)}
+                      studentEmail={bookStudentEmail}
+                      selectedTime={bookTime}
+                      onSelect={setBookTime}
+                      authHeaders={authHeaders}
+                      API_BASE={API_BASE}
+                      advisorId={advisorId}
+                    />
+                  );
+                })()}
 
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
@@ -1506,29 +1605,7 @@ const AdvisorDashboard = () => {
 
         {/* ████████████████████ LEAVE ████████████████████ */}
         <TabsContent value="leave" className="space-y-4">
-          {/* Leave cap info */}
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center gap-4 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <Plane className="w-5 h-5 text-blue-500" />
-                  <span className="font-medium">Annual Leave Allowance</span>
-                </div>
-                <div className="flex gap-4 text-sm">
-                  <span className="text-muted-foreground">Used (approved + pending): <strong>{leaveDaysUsed}</strong></span>
-                  <span className="text-muted-foreground">Remaining: <strong className={leaveDaysRemaining <= 3 ? "text-red-600" : "text-green-600"}>{leaveDaysRemaining}</strong></span>
-                  <span className="text-muted-foreground">Annual cap: <strong>14 days</strong></span>
-                </div>
-                {newLeaveDays > 0 && (
-                  <Badge className={newLeaveDays > leaveDaysRemaining ? "bg-red-100 text-red-700 border-red-300 border" : "bg-green-100 text-green-700 border-green-300 border"}>
-                    {newLeaveDays > leaveDaysRemaining ? `⚠ Exceeds cap by ${newLeaveDays - leaveDaysRemaining} day(s)` : `This request: ${newLeaveDays} day(s)`}
-                  </Badge>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Application form */}
+            {/* Application form */}
           <Card>
             <CardHeader>
               <CardTitle>Apply for Leave</CardTitle>
@@ -1544,16 +1621,6 @@ const AdvisorDashboard = () => {
                     <Label>End Date *</Label>
                     <Input type="date" value={leaveEnd} onChange={(e) => setLeaveEnd(e.target.value)} />
                   </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label>Reason *</Label>
-                  <Textarea
-                    placeholder="Medical, personal, conference, etc."
-                    value={leaveReason}
-                    onChange={(e) => setLeaveReason(e.target.value)}
-                    rows={3}
-                  />
                 </div>
 
                 <div className="space-y-1.5">
@@ -1575,7 +1642,7 @@ const AdvisorDashboard = () => {
 
                 <Button
                   onClick={handleApplyLeave}
-                  disabled={loading || !leaveStart || !leaveEnd || !leaveReason.trim() || newLeaveDays > leaveDaysRemaining}
+                  disabled={loading || !leaveStart || !leaveEnd}
                   className="w-full"
                 >
                   {loading ? "Submitting…" : "Submit Leave Application"}

@@ -4,6 +4,7 @@ Advising Email & Calendar Notification Service
 • send_appointment_notification_to_advisor  — new request → advisor (ICS REQUEST)
 • send_appointment_request_received         — ack to student that request submitted
 • send_appointment_confirmation             — approved → student + colleagues (ICS REQUEST)
+• send_advisor_booked_appointment           — advisor-booked → student + advisor (ICS REQUEST)
 • send_appointment_rejection                — rejected → student
 • send_appointment_cancellation             — cancelled → student + advisor (ICS CANCEL)
 • send_reschedule_notification              — reschedule request → advisor (ICS REQUEST)
@@ -34,7 +35,14 @@ EMAIL_PASSWORD = "kqgj fvmp ebcx onud"
 # ═══════════════════════════════════════════════════════════════════════════
 
 def _send(to_emails, subject, body_text, ics_content=None, ics_method="REQUEST"):
-    """Send plain-text email with optional ICS attachment via raw SMTP."""
+    """Send plain-text email with optional ICS calendar part via raw SMTP.
+
+    MIME structure when ics_content is present (Outlook-compatible):
+      multipart/mixed
+        ├─ text/plain                    ← body
+        └─ text/calendar; method=…      ← ICS attachment, base64, triggers Add-to-Calendar in Outlook
+    """
+    import base64
     if isinstance(to_emails, str):
         to_emails = [to_emails]
     recipients = [e.strip() for e in to_emails if e and e.strip()]
@@ -46,13 +54,24 @@ def _send(to_emails, subject, body_text, ics_content=None, ics_method="REQUEST")
         msg["From"]    = f"AURAK Advising <{EMAIL_SENDER}>"
         msg["To"]      = ", ".join(recipients)
         msg["Subject"] = subject
+
+        # Plain-text body always goes first as a direct child
         msg.attach(MIMEText(body_text, "plain", "utf-8"))
+
         if ics_content:
+            # Outlook requires the ICS to be a direct child of multipart/mixed
+            # (NOT wrapped in multipart/alternative) and base64-encoded.
+            # Wrapping in multipart/alternative causes Gmail's SMTP relay to
+            # re-encode the part, stripping the calendar processing headers.
             fname = "cancellation.ics" if ics_method == "CANCEL" else "invite.ics"
-            ics_part = MIMEBase("text", "calendar", method=ics_method, charset="UTF-8")
-            ics_part.set_payload(ics_content.encode("utf-8"))
+            ics_b64 = base64.b64encode(ics_content.encode("utf-8")).decode("ascii")
+            ics_part = MIMEBase("text", "calendar", method=ics_method, charset="UTF-8",
+                                name=fname)
+            ics_part.set_payload(ics_b64)
+            ics_part.add_header("Content-Transfer-Encoding", "base64")
             ics_part.add_header("Content-Disposition", "attachment", filename=fname)
             msg.attach(ics_part)
+
         with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=20) as srv:
             srv.ehlo()
             srv.starttls()
@@ -76,6 +95,10 @@ def send_email_with_ics(to_emails, subject, body_text, ics_content=None, method=
 # ═══════════════════════════════════════════════════════════════════════════
 
 def _make_ics(appointment, method="REQUEST", sequence=0):
+    # CANCEL must carry a sequence number higher than the original REQUEST so
+    # Outlook/Teams replaces the existing event instead of ignoring the update.
+    if method == "CANCEL" and sequence == 0:
+        sequence = 1
     from .calendar_service import create_ics_content, generate_appointment_uid
     start_dt = datetime.datetime.combine(appointment.date, appointment.time)
     end_dt   = start_dt + datetime.timedelta(minutes=appointment.duration)
@@ -83,6 +106,13 @@ def _make_ics(appointment, method="REQUEST", sequence=0):
         {appointment.student.email, appointment.advisor.user.email}
         | set(appointment.colleague_emails or [])
     )
+    # Use the stored calendar_uid so that CANCEL/UPDATE ICS events share the
+    # exact same UID as the original REQUEST — Outlook/Teams uses the UID to
+    # match and remove the event from the recipient's calendar.
+    uid = appointment.calendar_uid or generate_appointment_uid(appointment)
+    if not appointment.calendar_uid:
+        appointment.calendar_uid = uid
+        appointment.save(update_fields=["calendar_uid"])
     return create_ics_content(
         {
             "start_dt":    start_dt,
@@ -90,7 +120,7 @@ def _make_ics(appointment, method="REQUEST", sequence=0):
             "summary":     f"Advising Appointment — {appointment.advisor.user.get_full_name()}",
             "description": f"Reason: {appointment.reason}\nLocation: {appointment.location}",
             "location":    appointment.location,
-            "uid":         generate_appointment_uid(appointment),
+            "uid":         uid,
             "sequence":    sequence,
         },
         all_emails,
@@ -135,12 +165,18 @@ AURAK Advising System
     return _send([appointment.advisor.user.email], subject, body, ics, ics_method="REQUEST")
 
 
-def send_appointment_request_received(appointment):
-    """Acknowledge to student that their request was submitted (no ICS yet)."""
-    subject = "Appointment Request Received — AURAK Advising"
+def send_advisor_booked_appointment(appointment):
+    """Advisor booked directly on behalf of student — send confirmed ICS to BOTH parties."""
+    ics = _make_ics(appointment, method="REQUEST", sequence=1)
+    all_emails = list(
+        {appointment.student.email, appointment.advisor.user.email}
+        | set(appointment.colleague_emails or [])
+    )
+    subject = f"Advising Appointment Scheduled — {_fmt_date(appointment.date)}"
     body = f"""Dear {_student_name(appointment)},
 
-Your advising appointment request has been submitted and is awaiting advisor approval.
+Your advisor {_advisor_name(appointment)} has scheduled an advising appointment for you.
+The appointment is confirmed — a calendar invite is attached.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Advisor : {_advisor_name(appointment)}
@@ -151,24 +187,54 @@ Location: {appointment.location}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Reason  : {appointment.reason}
 
-You will receive a confirmation email once the advisor approves your request.
+Please accept the calendar invite to add this to your Teams/Outlook calendar.
+If you have any questions, please contact your advisor.
 
 Best regards,
 AURAK Advising System
 """
-    return _send([appointment.student.email], subject, body)
+    return _send(all_emails, subject, body, ics, ics_method="REQUEST")
+
+
+def send_appointment_request_received(appointment):
+    """Acknowledge to student that their request was submitted — with a tentative ICS invite."""
+    ics = _make_ics(appointment, method="REQUEST")
+    subject = "Appointment Request Received — AURAK Advising"
+    body = f"""Dear {_student_name(appointment)},
+
+Your advising appointment request has been submitted and is awaiting advisor approval.
+A tentative calendar invite is attached — you can add it to your calendar now.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Advisor : {_advisor_name(appointment)}
+Date    : {_fmt_date(appointment.date)}
+Time    : {_fmt_time(appointment.time)}
+Duration: {appointment.duration} minutes
+Location: {appointment.location}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Reason  : {appointment.reason}
+
+You will receive a confirmed calendar invite once the advisor approves your request.
+
+Best regards,
+AURAK Advising System
+"""
+    return _send([appointment.student.email], subject, body, ics, ics_method="REQUEST")
 
 
 def send_appointment_confirmation(appointment):
-    """Approved → student (+ additional attendees) with ICS REQUEST."""
-    ics = _make_ics(appointment, method="REQUEST")
+    """Approved → student, advisor (+ additional attendees) with confirmed ICS REQUEST."""
+    ics = _make_ics(appointment, method="REQUEST", sequence=1)
+    # Include advisor so they also receive the confirmed calendar event
     all_emails = list(
-        {appointment.student.email} | set(appointment.colleague_emails or [])
+        {appointment.student.email, appointment.advisor.user.email}
+        | set(appointment.colleague_emails or [])
     )
     subject = f"Appointment Confirmed — {_fmt_date(appointment.date)}"
     body = f"""Dear {_student_name(appointment)},
 
 Great news! Your advising appointment has been confirmed.
+A confirmed calendar invite is attached for both you and your advisor.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Advisor : {_advisor_name(appointment)}
@@ -188,13 +254,93 @@ AURAK Advising System
     return _send(all_emails, subject, body, ics, ics_method="REQUEST")
 
 
+def send_advisor_booked_appointment(appointment):
+    """
+    Advisor booked directly → student receives a personalised email explaining
+    that their advisor has scheduled the session, with a confirmed ICS / Teams
+    calendar invite attached so the event lands straight in their calendar.
+    The advisor also receives a brief copy for their own records.
+    """
+    ics = _make_ics(appointment, method="REQUEST", sequence=1)
+
+    # ── Student email ─────────────────────────────────────────────────────
+    location_note = (
+        "A Microsoft Teams meeting link will be shared by your advisor prior to the session."
+        if "teams" in appointment.location.lower()
+        else f"Please attend in person at: {appointment.location}"
+    )
+    student_subject = f"Advising Appointment Scheduled — {_fmt_date(appointment.date)}"
+    student_body = f"""Dear {_student_name(appointment)},
+
+Your advisor has scheduled an advising appointment for you. A confirmed calendar
+invite is attached — please accept it to add the event to your calendar.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Advisor : {_advisor_name(appointment)}
+Date    : {_fmt_date(appointment.date)}
+Time    : {_fmt_time(appointment.time)}
+Duration: {appointment.duration} minutes
+Location: {appointment.location}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Reason  : {appointment.reason}
+
+{location_note}
+
+If you are unable to attend, please log in to the AURAK Advising Portal and
+cancell the appointment as early as possible so your advisor can free the slot.
+
+Best regards,
+AURAK Advising System
+"""
+    _send(
+        [appointment.student.email] + list(appointment.colleague_emails or []),
+        student_subject,
+        student_body,
+        ics,
+        ics_method="REQUEST",
+    )
+
+    # ── Advisor copy ──────────────────────────────────────────────────────
+    advisor_subject = f"[Booking Confirmed] Appointment with {_student_name(appointment)} — {_fmt_date(appointment.date)}"
+    advisor_body = f"""Dear {_advisor_name(appointment)},
+
+This is a confirmation that you have successfully booked an advising appointment
+with the following student. A calendar invite has been sent to them.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Student : {_student_name(appointment)}
+Email   : {appointment.student.email}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Date    : {_fmt_date(appointment.date)}
+Time    : {_fmt_time(appointment.time)}
+Duration: {appointment.duration} minutes
+Location: {appointment.location}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Reason  : {appointment.reason}
+
+Best regards,
+AURAK Advising System
+"""
+    _send(
+        [appointment.advisor.user.email],
+        advisor_subject,
+        advisor_body,
+        ics,
+        ics_method="REQUEST",
+    )
+
+
 def send_appointment_rejection(appointment):
-    """Rejected request → notify student (no ICS)."""
+    """Rejected request → notify student with ICS CANCEL (removes tentative calendar event)."""
+    # The student received a tentative ICS REQUEST when they booked.
+    # Sending a CANCEL with the same UID removes that event from their calendar.
+    ics = _make_ics(appointment, method="CANCEL")
     reason = appointment.rejection_reason or "No reason provided."
     subject = f"Appointment Request Rejected — {_fmt_date(appointment.date)}"
     body = f"""Dear {_student_name(appointment)},
 
 Unfortunately, your advising appointment request has been rejected.
+The calendar invite has been automatically removed from your calendar.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Advisor  : {_advisor_name(appointment)}
@@ -208,7 +354,7 @@ Please log in to the AURAK Advising Portal to submit a new request.
 Best regards,
 AURAK Advising System
 """
-    return _send([appointment.student.email], subject, body)
+    return _send([appointment.student.email], subject, body, ics, ics_method="CANCEL")
 
 
 def send_appointment_cancellation(appointment, reason=""):
@@ -243,13 +389,15 @@ AURAK Advising System
 
 
 def send_reschedule_notification(old_appointment, new_appointment):
-    """Student reschedule request — notify advisor about the new slot with an ICS REQUEST."""
+    """Student reschedule request — notify advisor AND student about the new slot with ICS REQUEST."""
     ics = _make_ics(new_appointment, method="REQUEST")
-    subject = (
+
+    # ── Advisor notification ──────────────────────────────────────────────
+    advisor_subject = (
         f"[Reschedule Request] {_student_name(new_appointment)} — "
         f"{_fmt_date(new_appointment.date)}"
     )
-    body = f"""Dear {_advisor_name(new_appointment)},
+    advisor_body = f"""Dear {_advisor_name(new_appointment)},
 
 {_student_name(new_appointment)} has requested to reschedule their advising appointment.
 
@@ -267,12 +415,43 @@ NEW REQUESTED SLOT
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Reschedule Reason: {new_appointment.reason}
 
-Please log in to the Advisor Portal to approve or reject this reschedule.
+A new tentative calendar invite is attached. Please log in to the Advisor Portal
+to approve or reject this reschedule.
 
 Best regards,
 AURAK Advising System
 """
-    return _send([new_appointment.advisor.user.email], subject, body, ics, ics_method="REQUEST")
+    ok1 = _send([new_appointment.advisor.user.email], advisor_subject, advisor_body, ics, ics_method="REQUEST")
+
+    # ── Student confirmation ──────────────────────────────────────────────
+    student_subject = f"Reschedule Request Sent — {_fmt_date(new_appointment.date)}"
+    student_body = f"""Dear {_student_name(new_appointment)},
+
+Your reschedule request has been submitted and is awaiting advisor approval.
+A tentative calendar invite for the new slot is attached.
+
+PREVIOUS SLOT
+  Date    : {_fmt_date(old_appointment.date)}
+  Time    : {_fmt_time(old_appointment.time)}
+
+NEW REQUESTED SLOT
+  Advisor : {_advisor_name(new_appointment)}
+  Date    : {_fmt_date(new_appointment.date)}
+  Time    : {_fmt_time(new_appointment.time)}
+  Duration: {new_appointment.duration} minutes
+  Location: {new_appointment.location}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Reschedule Reason: {new_appointment.reason}
+
+You will receive a confirmed calendar invite once the advisor approves the new slot.
+
+Best regards,
+AURAK Advising System
+"""
+    ok2 = _send([new_appointment.student.email], student_subject, student_body, ics, ics_method="REQUEST")
+
+    return ok1 or ok2
 
 
 # ─────────────────────────────────────────────────────────────────────────

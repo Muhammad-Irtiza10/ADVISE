@@ -98,6 +98,7 @@ interface WeeklySchedule {
   end_time: string;
   course_name?: string;
   is_recurring: boolean;
+  schedule_type?: string;
 }
 
 interface StudentBusySlot {
@@ -190,6 +191,14 @@ const AdvisorBooking = () => {
   const [newWeeklyEnd, setNewWeeklyEnd] = useState("");
   const [newWeeklyName, setNewWeeklyName] = useState("");
 
+  // ── Other Weekly Commitments ─────────────────────────────────────────────────
+  const [otherWeeklyCommitments, setOtherWeeklyCommitments] = useState<WeeklySchedule[]>([]);
+  const [showAddOtherDialog, setShowAddOtherDialog] = useState(false);
+  const [newOtherDay, setNewOtherDay] = useState("Monday");
+  const [newOtherStart, setNewOtherStart] = useState("");
+  const [newOtherEnd, setNewOtherEnd] = useState("");
+  const [newOtherName, setNewOtherName] = useState("");
+
   // ── Student Busy Slots (one-time) ──────────────────────────────────────────
   const [studentBusySlots, setStudentBusySlots] = useState<StudentBusySlot[]>([]);
   const [showAddBusyDialog, setShowAddBusyDialog] = useState(false);
@@ -217,6 +226,7 @@ const AdvisorBooking = () => {
     fetchPublicHolidays();
     fetchAppointments();
     fetchWeeklySchedules();
+    fetchOtherWeeklyCommitments();
     fetchStudentBusySlots();
   }, []);
 
@@ -334,10 +344,22 @@ const AdvisorBooking = () => {
       const res = await fetch(`${API_BASE}/advising/student-schedule/my/`, { headers: authHeaders() });
       if (res.ok) {
         const data = await res.json();
-        setWeeklySchedules(data.filter((s: WeeklySchedule) => s.is_recurring));
+        setWeeklySchedules(data.filter((s: WeeklySchedule) => s.is_recurring && (!s.schedule_type || s.schedule_type === 'class')));
       }
     } catch (e) {
       console.error("Error fetching schedules:", e);
+    }
+  };
+
+  const fetchOtherWeeklyCommitments = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/advising/student-schedule/my/`, { headers: authHeaders() });
+      if (res.ok) {
+        const data = await res.json();
+        setOtherWeeklyCommitments(data.filter((s: WeeklySchedule) => s.is_recurring && s.schedule_type === 'other'));
+      }
+    } catch (e) {
+      console.error("Error fetching other commitments:", e);
     }
   };
 
@@ -423,10 +445,15 @@ const AdvisorBooking = () => {
         setCancelReason("");
         fetchAppointments();
       } else {
-        const err = await res.json();
-        toast({ title: "Cannot Cancel", description: err.error || err.message || "Failed to cancel", variant: "destructive" });
+        let errMsg = "Failed to cancel";
+        try {
+          const err = await res.json();
+          errMsg = err.error || err.message || err.detail || errMsg;
+        } catch { /* non-JSON response */ }
+        toast({ title: "Cannot Cancel", description: errMsg, variant: "destructive" });
       }
-    } catch {
+    } catch (e) {
+      console.error("Cancel error:", e);
       toast({ title: "Error", description: "An error occurred", variant: "destructive" });
     } finally {
       setLoading(false);
@@ -534,6 +561,7 @@ const AdvisorBooking = () => {
           end_time: newWeeklyEnd,
           course_name: newWeeklyName,
           is_recurring: true,
+          schedule_type: 'class',
         }),
       });
       if (res.ok) {
@@ -563,6 +591,58 @@ const AdvisorBooking = () => {
       if (res.ok) {
         toast({ title: "Deleted", description: "Schedule entry removed" });
         fetchWeeklySchedules();
+      }
+    } catch {
+      toast({ title: "Error", description: "Failed to delete", variant: "destructive" });
+    }
+  };
+
+  const handleAddOtherCommitment = async () => {
+    if (!newOtherStart || !newOtherEnd || !newOtherName.trim()) {
+      toast({ title: "Missing Fields", description: "Please fill in all required fields", variant: "destructive" });
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/advising/student-schedule/`, {
+        method: "POST",
+        headers: { ...authHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({
+          day_of_week: newOtherDay,
+          start_time: newOtherStart,
+          end_time: newOtherEnd,
+          course_name: newOtherName,
+          is_recurring: true,
+          schedule_type: 'other',
+        }),
+      });
+      if (res.ok) {
+        toast({ title: "Added", description: "Weekly commitment added successfully" });
+        setShowAddOtherDialog(false);
+        setNewOtherDay("Monday");
+        setNewOtherStart("");
+        setNewOtherEnd("");
+        setNewOtherName("");
+        fetchOtherWeeklyCommitments();
+      } else {
+        toast({ title: "Error", description: "Failed to add commitment", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Error", description: "An error occurred", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDeleteOtherCommitment = async (id: number) => {
+    try {
+      const res = await fetch(`${API_BASE}/advising/student-schedule/${id}/`, {
+        method: "DELETE",
+        headers: authHeaders(),
+      });
+      if (res.ok) {
+        toast({ title: "Deleted", description: "Commitment removed" });
+        fetchOtherWeeklyCommitments();
       }
     } catch {
       toast({ title: "Error", description: "Failed to delete", variant: "destructive" });
@@ -1372,6 +1452,76 @@ const AdvisorBooking = () => {
               )}
             </CardContent>
           </Card>
+
+          {/* Other Weekly Commitments */}
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <ListCheck className="w-5 h-5" />
+                    Other Weekly Commitments
+                  </CardTitle>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Recurring non-class activities (e.g., Tutoring, Lab Duties) that block your availability
+                  </p>
+                </div>
+                <Button size="sm" onClick={() => setShowAddOtherDialog(true)} className="gap-1">
+                  <Plus className="w-4 h-4" />
+                  Add Commitment
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {otherWeeklyCommitments.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-6">
+                  No other weekly commitments added yet
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {DAYS_OF_WEEK.map((day) => {
+                    const entries = otherWeeklyCommitments.filter((s) => s.day_of_week === day);
+                    if (!entries.length) return null;
+                    return (
+                      <div key={day}>
+                        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                          {day}
+                        </p>
+                        <div className="space-y-1 pl-3">
+                          {entries.map((s) => (
+                            <div
+                              key={s.id}
+                              className="flex items-center justify-between bg-muted/50 rounded-md p-2"
+                            >
+                              <div className="flex items-center gap-3 text-sm">
+                                <Clock className="w-3 h-3 text-muted-foreground" />
+                                <span>
+                                  {s.start_time} – {s.end_time}
+                                </span>
+                                {s.course_name && (
+                                  <Badge variant="outline" className="text-xs">
+                                    {s.course_name}
+                                  </Badge>
+                                )}
+                              </div>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 text-destructive hover:bg-destructive/10"
+                                onClick={() => handleDeleteOtherCommitment(s.id)}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
 
         {/* ══════════════════════════════════════════════════════════════
@@ -1989,6 +2139,75 @@ const AdvisorBooking = () => {
             </Button>
             <Button onClick={handleAddBusySlot} disabled={loading}>
               Add Event
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Other Weekly Commitment Dialog */}
+      <Dialog open={showAddOtherDialog} onOpenChange={setShowAddOtherDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add Other Weekly Commitment</DialogTitle>
+            <DialogDescription>
+              Add a recurring weekly activity (e.g., Tutoring, Lab Duties) to block your availability.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Day of Week</Label>
+              <Select value={newOtherDay} onValueChange={setNewOtherDay}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {DAYS_OF_WEEK.map((d) => (
+                    <SelectItem key={d} value={d}>
+                      {d}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>
+                  Start Time <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  type="time"
+                  value={newOtherStart}
+                  onChange={(e) => setNewOtherStart(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>
+                  End Time <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  type="time"
+                  value={newOtherEnd}
+                  onChange={(e) => setNewOtherEnd(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>
+                Activity Name <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                placeholder="e.g., Peer Tutoring, TA Session, Lab Duty"
+                value={newOtherName}
+                onChange={(e) => setNewOtherName(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAddOtherDialog(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleAddOtherCommitment} disabled={loading}>
+              Add Commitment
             </Button>
           </DialogFooter>
         </DialogContent>
