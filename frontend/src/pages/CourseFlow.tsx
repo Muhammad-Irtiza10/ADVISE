@@ -910,7 +910,7 @@ const CourseFlow = () => {
   }
 
   return (
-    <div className="relative h-screen" style={{
+    <div className="relative h-screen overflow-hidden" style={{
       background: 'linear-gradient(135deg, #1e3c72 0%, #2a5298 100%)'
     }}>
       {/* Header */}
@@ -928,10 +928,11 @@ const CourseFlow = () => {
         {/* Major Selection Indicator for Advisors */}
         {tempSelectedMajor && localStorage.getItem("user_type") === 'advisor' && (
           <Button
-            className="absolute left-5 top-2 px-4 py-2 text-sm font-bold bg-purple-600/90 hover:bg-purple-600 transition-all duration-300 border-none shadow-lg hover:-translate-y-0.5 hover:shadow-xl"
+            className="absolute left-5 top-3 px-2 py-1 text-xs bg-purple-600/80 hover:bg-purple-600 transition-all duration-300 border-none shadow-md"
             onClick={() => setShowMajorSelectModal(true)}
+            title={`Viewing: ${MAJOR_NAMES[tempSelectedMajor]} — click to change`}
           >
-            📚 Viewing: {MAJOR_NAMES[tempSelectedMajor]} (Click to change)
+            📚 {tempSelectedMajor}
           </Button>
         )}
         
@@ -1318,9 +1319,15 @@ const CourseFlow = () => {
                     
                     // Save mappings to backend
                     const token = localStorage.getItem("access_token");
+                    const userType = localStorage.getItem("user_type");
+                    const currentStudentId = localStorage.getItem("current_student_id");
+                    const postBody: Record<string, unknown> = { mappings: Object.fromEntries(courseMapping) };
+                    if (userType === 'advisor' && currentStudentId) {
+                      postBody.student_id = currentStudentId;
+                    }
                     await axios.post(
                       "http://localhost:8000/api/flowchart/mappings/",
-                      { mappings: Object.fromEntries(courseMapping) },
+                      postBody,
                       { headers: { Authorization: `Bearer ${token}` } }
                     );
                     
