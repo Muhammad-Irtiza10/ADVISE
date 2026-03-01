@@ -8,4 +8,5 @@ urlpatterns = [
     path('programs/', views.get_programs, name='programs'),
     path('me/', views.get_current_user, name='current-user'),
     path('upload-profile-picture/', views.upload_profile_picture, name='upload-profile-picture'),
+    path('students/search/', views.search_students, name='search-students'),
 ]
