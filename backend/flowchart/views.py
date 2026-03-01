@@ -507,13 +507,32 @@ def save_course_mappings(request):
     POST /api/flowchart/mappings/
     
     Saves course mappings (placeholder -> transcript course) to database.
-    Request body: {"mappings": {"placeholder_id": "COURSE CODE", ...}}
+    Request body: {"mappings": {"placeholder_id": "COURSE CODE", ...}, "student_id": "123"}
+    For advisors: student_id in body is used to save to the student's transcript.
     """
     try:
         mappings = request.data.get('mappings', {})
+        student_id = request.data.get('student_id')
         
-        # Get or create transcript for user
-        transcript, created = Transcript.objects.get_or_create(user=request.user)
+        # Determine whose transcript to save mappings to
+        target_user = request.user
+        if student_id and hasattr(request.user, 'user_type') and request.user.user_type == 'advisor':
+            try:
+                from accounts.models import User
+                target_user = User.objects.get(student_id=student_id)
+            except User.DoesNotExist:
+                return Response(
+                    {'error': f'Student with ID {student_id} not found'},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+        
+        # Get transcript for target user - do NOT create one if it doesn't exist
+        transcript = Transcript.objects.filter(user=target_user).first()
+        if not transcript:
+            return Response(
+                {'error': 'No transcript found for this student. Please upload a transcript first.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
         
         # Save mappings to transcript
         transcript.course_mappings = mappings
