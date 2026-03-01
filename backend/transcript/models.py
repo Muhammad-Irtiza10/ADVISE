@@ -161,7 +161,9 @@ class Transcript(models.Model):
                         'B+': 9, 'B': 8, 'B-': 7,
                         'C+': 6, 'C': 5, 'C-': 4,
                         'D+': 3, 'D': 2, 'D-': 1,
-                        'F': 0, 'S': 8, 'P': 8
+                        'F': 0,
+                        'NP': 0,  # No Pass = failed (legacy P/F grading)
+                        'S': 8, 'P': 8  # Satisfactory / Pass
                     }
                     
                     best = max(course_group, key=lambda c: grade_map.get((c.grade or '').upper().strip(), -1))

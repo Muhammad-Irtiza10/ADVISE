@@ -11,14 +11,14 @@ TERM_RX   = re.compile(r'(Fall|Spring|Summer)\s+(20\d{2})(?:\s+Session)?', re.I)
 END_RX    = re.compile(r'\*{3}\s*END OF TRANSCRIPT\s*\*{3}', re.I)
 PAGE_RX   = re.compile(r'^\s*Page\s+\d+\s*$', re.I)
 LEGEND_RX = re.compile(r'^\s*(\*\*|R\*|♦|E\*|#)\b')
-GRD_RX    = re.compile(r'^(?:[ABCDF][+-]?|S|W|IP|T|TR)$', re.I)  # include T/TR (transfer)
+GRD_RX    = re.compile(r'^(?:[ABCDF][+-]?|S|W|IP|T|TR|NP|P)$', re.I)  # include T/TR (transfer) and legacy P/NP
 
 # Course code like "CSCI 211", "EEEN 332A"
 INLINE_CODE_RX  = re.compile(r'^([A-Z]{2,5})\s*(\d{3}[A-Z]?)\b')
 
 # Full single-line course row (dept num title credits qpts grade)
 RAW_ROW_RX = re.compile(
-    r'^\s*([A-Z]{2,5})\s*(\d{3}[A-Z]?)\s+(.+?)\s+(\d+(?:\.\d{1,2})?)\s+(\d+(?:\.\d{1,2})?)\s+([ABCDF][+-]?|S|W|IP|T|TR)\s*$',
+    r'^\s*([A-Z]{2,5})\s*(\d{3}[A-Z]?)\s+(.+?)\s+(\d+(?:\.\d{1,2})?)\s+(\d+(?:\.\d{1,2})?)\s+([ABCDF][+-]?|S|W|IP|T|TR|NP|P)\s*$',
     re.I
 )
 
@@ -77,6 +77,10 @@ def _status_from_grade(g: Optional[str]) -> str:
         return "completed"             # transfer credit counts as completed
     if g == "S":
         return "completed"
+    if g == "P":
+        return "completed"             # Pass (legacy P/F grading) - course was passed
+    if g == "NP":
+        return "failed"               # No Pass (legacy P/F grading) - course was not passed
     if g == "W":
         return "withdrawn"
     if g == "F":
