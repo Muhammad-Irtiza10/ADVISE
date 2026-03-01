@@ -513,19 +513,25 @@ def delete_transcript(request):
     Delete user's transcript and all course records.
     
     For Advisors: Can delete student's transcript using ?student_id= parameter.
+      - Also deletes any ghost transcript on the advisor's own account (legacy cleanup).
+      - If the student is a placeholder (is_active=False, created during upload),
+        also deletes the User so their email/student_id is freed for future registration.
     For Students: Deletes own transcript.
     """
-    
+    from accounts.models import User as AccountUser
+
     # Check if advisor is trying to delete student's transcript
     student_id_param = request.query_params.get('student_id')
-    
-    if student_id_param and hasattr(request.user, 'user_type') and request.user.user_type == 'advisor':
-        # Advisor deleting student's transcript
-        from accounts.models import User
-        
+    is_advisor_delete = (
+        student_id_param
+        and hasattr(request.user, 'user_type')
+        and request.user.user_type == 'advisor'
+    )
+
+    if is_advisor_delete:
         try:
-            target_user = User.objects.get(student_id=student_id_param)
-        except User.DoesNotExist:
+            target_user = AccountUser.objects.get(student_id=student_id_param)
+        except AccountUser.DoesNotExist:
             return Response(
                 {'error': f'Student with ID {student_id_param} not found'},
                 status=status.HTTP_404_NOT_FOUND
@@ -533,16 +539,38 @@ def delete_transcript(request):
     else:
         # Student deleting own transcript or no student_id provided
         target_user = request.user
-    
+
     try:
         transcript = Transcript.objects.get(user=target_user)
+        is_placeholder = not target_user.is_active
         transcript.delete()
+
+        # --- Advisor-specific cleanup ---
+        if is_advisor_delete:
+            # 1. Remove any ghost/legacy transcript on the advisor's own account
+            #    (created by old get_or_create code before the fix).
+            Transcript.objects.filter(user=request.user).delete()
+
+            # 2. If the student was a placeholder (uploaded, never registered),
+            #    delete the User so their email/student_id is free for self-registration.
+            if is_placeholder:
+                target_user.delete()
+
         return Response(
             {'message': 'Transcript deleted successfully'},
             status=status.HTTP_200_OK
         )
-    
+
     except Transcript.DoesNotExist:
+        # Even if transcript is missing, still clean up advisor ghost + placeholder user
+        if is_advisor_delete:
+            Transcript.objects.filter(user=request.user).delete()
+            try:
+                orphan = AccountUser.objects.get(student_id=student_id_param)
+                if not orphan.is_active:
+                    orphan.delete()
+            except AccountUser.DoesNotExist:
+                pass
         return Response(
             {'error': 'No transcript found'},
             status=status.HTTP_404_NOT_FOUND

@@ -151,6 +151,12 @@ def login_user(request):
         user.user_type = 'student'
     user.save()
     
+    # Clean up ghost transcript if user is an advisor
+    # (Legacy: old code used get_or_create on advisor's account, creating phantom transcripts)
+    if is_advisor:
+        from transcript.models import Transcript
+        Transcript.objects.filter(user=user).delete()
+
     # Generate JWT tokens
     refresh = RefreshToken.for_user(user)
     
