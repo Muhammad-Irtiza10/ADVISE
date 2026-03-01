@@ -9,20 +9,21 @@ from django.conf import settings
 def create_ics_content(meeting_data, recipients, method='REQUEST'):
     """
     Generates iCalendar (ICS) content compatible with Outlook/Teams.
-    Converts local time to UTC for proper calendar display.
-    
+    Converts local UAE time (UTC+4) to UTC for proper calendar display.
+
     Args:
         meeting_data (dict): {
-            'start_dt': datetime object,
-            'end_dt': datetime object,
-            'summary': str,
+            'start_dt'   : datetime,
+            'end_dt'     : datetime,
+            'summary'    : str,
             'description': str,
-            'location': str,
-            'uid': str (optional)
+            'location'   : str,
+            'uid'        : str  (optional),
+            'sequence'   : int  (optional, default 0 — increment on updates)
         }
-        recipients (list): List of email addresses
-        method (str): 'REQUEST' for invites, 'CANCEL' for cancellations
-    
+        recipients (list): List of attendee email addresses
+        method (str): 'REQUEST' | 'CANCEL' | 'REPLY'
+
     Returns:
         str: ICS file content
     """
@@ -37,6 +38,7 @@ def create_ics_content(meeting_data, recipients, method='REQUEST'):
     dt_stamp = datetime.datetime.utcnow().strftime('%Y%m%dT%H%M%SZ')
     
     uid = meeting_data.get('uid', f"{uuid.uuid4()}@aurak.advising")
+    sequence = int(meeting_data.get('sequence', 0))
     
     def escape_ics(text):
         """Escape special characters for ICS format"""
@@ -62,6 +64,9 @@ def create_ics_content(meeting_data, recipients, method='REQUEST'):
     
     attendee_block = "\r\n".join(attendee_lines)
     
+    # VEVENT status
+    vevent_status = "CANCELLED" if method == "CANCEL" else "CONFIRMED"
+
     ics_body = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
@@ -77,8 +82,8 @@ def create_ics_content(meeting_data, recipients, method='REQUEST'):
         f"LOCATION:{location}",
         f"ORGANIZER;CN=AURAK Advising:mailto:{organizer_email}",
         attendee_block,
-        "STATUS:CONFIRMED",
-        "SEQUENCE:0",
+        f"STATUS:{vevent_status}",
+        f"SEQUENCE:{sequence}",
         "TRANSP:OPAQUE",
         "END:VEVENT",
         "END:VCALENDAR"

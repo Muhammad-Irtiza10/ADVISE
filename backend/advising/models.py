@@ -212,3 +212,26 @@ class StudentSchedule(models.Model):
     class Meta:
         db_table = 'advising_student_schedule'
         ordering = ['day_of_week', 'start_time']
+
+
+# ===== STUDENT BUSY SLOT MODEL (One-time non-recurring events) =====
+class StudentBusySlot(models.Model):
+    """One-time events that block student availability for a specific date"""
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='student_busy_slots'
+    )
+    date = models.DateField()
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    event_name = models.CharField(max_length=200, help_text="e.g., Club Meeting, Lab Session")
+    notes = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.student.get_full_name()} - {self.event_name} on {self.date}"
+
+    class Meta:
+        db_table = 'advising_student_busy_slot'
+        ordering = ['date', 'start_time']

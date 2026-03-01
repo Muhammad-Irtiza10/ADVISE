@@ -1,229 +1,520 @@
 """
-Email Service - Send notifications with calendar invites
+Advising Email & Calendar Notification Service
+───────────────────────────────────────────────
+• send_appointment_notification_to_advisor  — new request → advisor (ICS REQUEST)
+• send_appointment_request_received         — ack to student that request submitted
+• send_appointment_confirmation             — approved → student + colleagues (ICS REQUEST)
+• send_appointment_rejection                — rejected → student
+• send_appointment_cancellation             — cancelled → student + advisor (ICS CANCEL)
+• send_reschedule_notification              — reschedule request → advisor (ICS REQUEST)
+• send_appointment_reminder                 — 24-hour reminder → student + advisor
+• send_all_pending_reminders               — batch function; called on app load
+• sync_rsvp_from_inbox                     — IMAP poll for Accept/Decline replies
 """
-from django.core.mail import EmailMultiAlternatives
-from django.conf import settings
+import smtplib
+import imaplib
+import email as email_lib
+import datetime
+import re
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 from email.mime.base import MIMEBase
-from email import encoders
+
+# ── SMTP / IMAP credentials ────────────────────────────────────────────────
+SMTP_SERVER    = "smtp.gmail.com"
+SMTP_PORT      = 587
+IMAP_SERVER    = "imap.gmail.com"
+IMAP_PORT      = 993
+EMAIL_SENDER   = "autoadvise6@gmail.com"
+EMAIL_PASSWORD = "kqgj fvmp ebcx onud"
 
 
-def send_email_with_ics(to_emails, subject, body_text, ics_content=None, method='REQUEST'):
-    """
-    Send email notification with optional ICS calendar attachment.
-    
-    Args:
-        to_emails (list or str): Recipient email(s)
-        subject (str): Email subject
-        body_text (str): Plain text email body
-        ics_content (str, optional): ICS file content
-        method (str): 'REQUEST' or 'CANCEL'
-    
-    Returns:
-        bool: True if sent successfully
-    """
+# ═══════════════════════════════════════════════════════════════════════════
+# CORE SEND HELPER
+# ═══════════════════════════════════════════════════════════════════════════
+
+def _send(to_emails, subject, body_text, ics_content=None, ics_method="REQUEST"):
+    """Send plain-text email with optional ICS attachment via raw SMTP."""
     if isinstance(to_emails, str):
         to_emails = [to_emails]
-    
-    recipients = [email.strip() for email in to_emails if email and email.strip()]
-    
+    recipients = [e.strip() for e in to_emails if e and e.strip()]
     if not recipients:
-        print("[EMAIL] No valid recipients")
+        print("[EMAIL] No recipients — skipping.")
         return False
-    
     try:
-        # Create email message
-        from_email = settings.DEFAULT_FROM_EMAIL or 'advising@aurak.ac.ae'
-        
-        msg = EmailMultiAlternatives(
-            subject=subject,
-            body=body_text,
-            from_email=from_email,
-            to=recipients
-        )
-        
-        # Attach ICS file if provided
+        msg = MIMEMultipart("mixed")
+        msg["From"]    = f"AURAK Advising <{EMAIL_SENDER}>"
+        msg["To"]      = ", ".join(recipients)
+        msg["Subject"] = subject
+        msg.attach(MIMEText(body_text, "plain", "utf-8"))
         if ics_content:
-            filename = "invite.ics" if method == 'REQUEST' else "cancellation.ics"
-            
-            # Create MIME attachment
-            part = MIMEBase('text', 'calendar')
-            part.set_payload(ics_content.encode('utf-8'))
-            part.add_header('Content-Disposition', f'attachment; filename="{filename}"')
-            part.add_header('Content-Class', 'urn:content-classes:calendarmessage')
-            
-            # For Outlook/Teams to recognize it
-            if method == 'REQUEST':
-                part.add_header('Content-Type', 'text/calendar; method=REQUEST; charset=UTF-8')
-            else:
-                part.add_header('Content-Type', 'text/calendar; method=CANCEL; charset=UTF-8')
-            
-            msg.attach(part)
-        
-        # Send email
-        msg.send(fail_silently=False)
-        print(f"[EMAIL] Sent to: {', '.join(recipients)}")
+            fname = "cancellation.ics" if ics_method == "CANCEL" else "invite.ics"
+            ics_part = MIMEBase("text", "calendar", method=ics_method, charset="UTF-8")
+            ics_part.set_payload(ics_content.encode("utf-8"))
+            ics_part.add_header("Content-Disposition", "attachment", filename=fname)
+            msg.attach(ics_part)
+        with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=20) as srv:
+            srv.ehlo()
+            srv.starttls()
+            srv.login(EMAIL_SENDER, EMAIL_PASSWORD)
+            srv.sendmail(EMAIL_SENDER, recipients, msg.as_string())
+        print(f"[EMAIL] ✓ '{subject}' → {recipients}")
         return True
-        
-    except Exception as e:
-        print(f"[EMAIL] Failed to send: {e}")
+    except Exception as exc:
+        print(f"[EMAIL] ✗ '{subject}': {exc}")
         return False
 
 
-def send_appointment_confirmation(appointment):
-    """Send confirmation email to student with calendar invite"""
+# Keep old name as alias so existing callers don't break
+def send_email_with_ics(to_emails, subject, body_text, ics_content=None, method='REQUEST'):
+    """Backward-compatible alias → delegates to _send."""
+    return _send(to_emails, subject, body_text, ics_content, ics_method=method)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ICS BUILD HELPER
+# ═══════════════════════════════════════════════════════════════════════════
+
+def _make_ics(appointment, method="REQUEST", sequence=0):
     from .calendar_service import create_ics_content, generate_appointment_uid
-    import datetime
-    
-    # Prepare meeting data
-    appt_datetime = datetime.datetime.combine(appointment.date, appointment.time)
-    end_datetime = appt_datetime + datetime.timedelta(minutes=appointment.duration)
-    
-    meeting_data = {
-        'start_dt': appt_datetime,
-        'end_dt': end_datetime,
-        'summary': f'Advising Appointment with {appointment.advisor.user.get_full_name()}',
-        'description': f'Reason: {appointment.reason}\n\nLocation: {appointment.location}',
-        'location': appointment.location,
-        'uid': generate_appointment_uid(appointment)
-    }
-    
-    # Generate ICS
-    recipients = [appointment.student.email, appointment.advisor.user.email] + appointment.colleague_emails
-    ics_content = create_ics_content(meeting_data, recipients, method='REQUEST')
-    
-    # Email body
-    subject = f"Advising Appointment Confirmed - {appointment.date}"
-    body = f"""
-Dear {appointment.student.get_full_name()},
+    start_dt = datetime.datetime.combine(appointment.date, appointment.time)
+    end_dt   = start_dt + datetime.timedelta(minutes=appointment.duration)
+    all_emails = list(
+        {appointment.student.email, appointment.advisor.user.email}
+        | set(appointment.colleague_emails or [])
+    )
+    return create_ics_content(
+        {
+            "start_dt":    start_dt,
+            "end_dt":      end_dt,
+            "summary":     f"Advising Appointment — {appointment.advisor.user.get_full_name()}",
+            "description": f"Reason: {appointment.reason}\nLocation: {appointment.location}",
+            "location":    appointment.location,
+            "uid":         generate_appointment_uid(appointment),
+            "sequence":    sequence,
+        },
+        all_emails,
+        method=method,
+    )
 
-Your advising appointment has been confirmed!
+def _fmt_date(d): return d.strftime("%A, %B %d, %Y")
+def _fmt_time(t): return t.strftime("%I:%M %p")
+def _advisor_name(apt): return apt.advisor.user.get_full_name()
+def _student_name(apt): return apt.student.get_full_name()
 
-Advisor: {appointment.advisor.user.get_full_name()}
-Date: {appointment.date.strftime('%A, %B %d, %Y')}
-Time: {appointment.time.strftime('%I:%M %p')}
-Duration: {appointment.duration} minutes
-Location: {appointment.location}
 
-Reason: {appointment.reason}
-
-Please accept the calendar invite attached to this email.
-
-If you need to cancel or reschedule, please log in to the AURAK Advising Portal.
-
-Best regards,
-AURAK Advising System
-"""
-    
-    return send_email_with_ics(recipients, subject, body, ics_content, method='REQUEST')
-
+# ═══════════════════════════════════════════════════════════════════════════
+# PUBLIC NOTIFICATION FUNCTIONS
+# ═══════════════════════════════════════════════════════════════════════════
 
 def send_appointment_notification_to_advisor(appointment):
-    """Send notification to advisor for pending appointment request"""
-    from .calendar_service import create_ics_content, generate_appointment_uid
-    import datetime
-    
-    appt_datetime = datetime.datetime.combine(appointment.date, appointment.time)
-    end_datetime = appt_datetime + datetime.timedelta(minutes=appointment.duration)
-    
-    meeting_data = {
-        'start_dt': appt_datetime,
-        'end_dt': end_datetime,
-        'summary': f'Advising Request from {appointment.student.get_full_name()}',
-        'description': f'Student: {appointment.student.get_full_name()} ({appointment.student.student_id})\nReason: {appointment.reason}',
-        'location': appointment.location,
-        'uid': generate_appointment_uid(appointment)
-    }
-    
-    recipients = [appointment.advisor.user.email]
-    ics_content = create_ics_content(meeting_data, recipients, method='REQUEST')
-    
-    subject = f"New Advising Appointment Request - {appointment.student.get_full_name()}"
-    body = f"""
-Dear {appointment.advisor.user.get_full_name()},
+    """New student request → notify advisor with ICS REQUEST."""
+    ics = _make_ics(appointment, method="REQUEST")
+    subject = f"[New Request] Advising Request from {_student_name(appointment)}"
+    body = f"""Dear {_advisor_name(appointment)},
 
-You have received a new advising appointment request:
+A new advising appointment request has been submitted and is awaiting your approval.
 
-Student: {appointment.student.get_full_name()}
-Email: {appointment.student.email}
-ID: {appointment.student.student_id}
-
-Date: {appointment.date.strftime('%A, %B %d, %Y')}
-Time: {appointment.time.strftime('%I:%M %p')}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Student : {_student_name(appointment)}
+Email   : {appointment.student.email}
+ID      : {getattr(appointment.student, 'student_id', 'N/A')}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Date    : {_fmt_date(appointment.date)}
+Time    : {_fmt_time(appointment.time)}
 Duration: {appointment.duration} minutes
 Location: {appointment.location}
-
-Reason: {appointment.reason}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Reason  : {appointment.reason}
 
 Please log in to the Advisor Portal to approve or reject this request.
 
-Or accept this calendar invite if you approve it directly.
+Best regards,
+AURAK Advising System
+"""
+    return _send([appointment.advisor.user.email], subject, body, ics, ics_method="REQUEST")
+
+
+def send_appointment_request_received(appointment):
+    """Acknowledge to student that their request was submitted (no ICS yet)."""
+    subject = "Appointment Request Received — AURAK Advising"
+    body = f"""Dear {_student_name(appointment)},
+
+Your advising appointment request has been submitted and is awaiting advisor approval.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Advisor : {_advisor_name(appointment)}
+Date    : {_fmt_date(appointment.date)}
+Time    : {_fmt_time(appointment.time)}
+Duration: {appointment.duration} minutes
+Location: {appointment.location}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Reason  : {appointment.reason}
+
+You will receive a confirmation email once the advisor approves your request.
 
 Best regards,
 AURAK Advising System
 """
-    
-    return send_email_with_ics(recipients, subject, body, ics_content, method='REQUEST')
+    return _send([appointment.student.email], subject, body)
+
+
+def send_appointment_confirmation(appointment):
+    """Approved → student (+ additional attendees) with ICS REQUEST."""
+    ics = _make_ics(appointment, method="REQUEST")
+    all_emails = list(
+        {appointment.student.email} | set(appointment.colleague_emails or [])
+    )
+    subject = f"Appointment Confirmed — {_fmt_date(appointment.date)}"
+    body = f"""Dear {_student_name(appointment)},
+
+Great news! Your advising appointment has been confirmed.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Advisor : {_advisor_name(appointment)}
+Date    : {_fmt_date(appointment.date)}
+Time    : {_fmt_time(appointment.time)}
+Duration: {appointment.duration} minutes
+Location: {appointment.location}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Reason  : {appointment.reason}
+
+A calendar invite is attached — please accept it to add the event to your calendar.
+If you need to cancel, please do so at least 15 minutes before the appointment time.
+
+Best regards,
+AURAK Advising System
+"""
+    return _send(all_emails, subject, body, ics, ics_method="REQUEST")
+
+
+def send_appointment_rejection(appointment):
+    """Rejected request → notify student (no ICS)."""
+    reason = appointment.rejection_reason or "No reason provided."
+    subject = f"Appointment Request Rejected — {_fmt_date(appointment.date)}"
+    body = f"""Dear {_student_name(appointment)},
+
+Unfortunately, your advising appointment request has been rejected.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Advisor  : {_advisor_name(appointment)}
+Date     : {_fmt_date(appointment.date)}
+Time     : {_fmt_time(appointment.time)}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Rejection Reason: {reason}
+
+Please log in to the AURAK Advising Portal to submit a new request.
+
+Best regards,
+AURAK Advising System
+"""
+    return _send([appointment.student.email], subject, body)
 
 
 def send_appointment_cancellation(appointment, reason=""):
-    """Send cancellation email with calendar update"""
-    from .calendar_service import create_ics_content, generate_appointment_uid
-    import datetime
-    
-    appt_datetime = datetime.datetime.combine(appointment.date, appointment.time)
-    end_datetime = appt_datetime + datetime.timedelta(minutes=appointment.duration)
-    
-    meeting_data = {
-        'start_dt': appt_datetime,
-        'end_dt': end_datetime,
-        'summary': f'CANCELLED - Advising Appointment',
-        'description': f'This appointment has been cancelled.\n\nReason: {reason}',
-        'location': appointment.location,
-        'uid': generate_appointment_uid(appointment)
-    }
-    
-    recipients = [appointment.student.email, appointment.advisor.user.email] + appointment.colleague_emails
-    ics_content = create_ics_content(meeting_data, recipients, method='CANCEL')
-    
-    subject = f"Appointment Cancelled - {appointment.date}"
-    body = f"""
-Dear {appointment.student.get_full_name()},
+    """Cancelled appointment → student + advisor with ICS CANCEL (removes calendar event)."""
+    ics = _make_ics(appointment, method="CANCEL")
+    all_emails = list(
+        {appointment.student.email, appointment.advisor.user.email}
+        | set(appointment.colleague_emails or [])
+    )
+    cancelled_by = "advisor" if "Advisor" in (appointment.rejection_reason or "") else "student"
+    subject = f"Appointment Cancelled — {_fmt_date(appointment.date)}"
+    body = f"""Dear Participant,
 
-Your advising appointment has been cancelled:
+The advising appointment listed below has been cancelled (cancelled by {cancelled_by}).
 
-Advisor: {appointment.advisor.user.get_full_name()}
-Date: {appointment.date.strftime('%A, %B %d, %Y')}
-Time: {appointment.time.strftime('%I:%M %p')}
-
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Student : {_student_name(appointment)}
+Advisor : {_advisor_name(appointment)}
+Date    : {_fmt_date(appointment.date)}
+Time    : {_fmt_time(appointment.time)}
+Duration: {appointment.duration} minutes
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 {f"Reason: {reason}" if reason else ""}
 
-If you need to reschedule, please log in to the AURAK Advising Portal.
+The attached ICS file will automatically remove this event from your calendar.
+{"Please book a new appointment via the AURAK Advising Portal." if cancelled_by == "advisor" else ""}
 
 Best regards,
 AURAK Advising System
 """
-    
-    return send_email_with_ics(recipients, subject, body, ics_content, method='CANCEL')
+    return _send(all_emails, subject, body, ics, ics_method="CANCEL")
 
+
+def send_reschedule_notification(old_appointment, new_appointment):
+    """Student reschedule request — notify advisor about the new slot with an ICS REQUEST."""
+    ics = _make_ics(new_appointment, method="REQUEST")
+    subject = (
+        f"[Reschedule Request] {_student_name(new_appointment)} — "
+        f"{_fmt_date(new_appointment.date)}"
+    )
+    body = f"""Dear {_advisor_name(new_appointment)},
+
+{_student_name(new_appointment)} has requested to reschedule their advising appointment.
+
+PREVIOUS SLOT
+  Date    : {_fmt_date(old_appointment.date)}
+  Time    : {_fmt_time(old_appointment.time)}
+  Duration: {old_appointment.duration} minutes
+
+NEW REQUESTED SLOT
+  Date    : {_fmt_date(new_appointment.date)}
+  Time    : {_fmt_time(new_appointment.time)}
+  Duration: {new_appointment.duration} minutes
+  Location: {new_appointment.location}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Reschedule Reason: {new_appointment.reason}
+
+Please log in to the Advisor Portal to approve or reject this reschedule.
+
+Best regards,
+AURAK Advising System
+"""
+    return _send([new_appointment.advisor.user.email], subject, body, ics, ics_method="REQUEST")
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# Reminder email (single appointment)
+# ─────────────────────────────────────────────────────────────────────────
 
 def send_reminder_email(appointment):
-    """Send reminder 24 hours before appointment"""
-    subject = f"Reminder: Advising Appointment Tomorrow"
-    body = f"""
-Dear {appointment.student.get_full_name()},
+    """24-hour reminder to student. Kept for backward compatibility."""
+    return send_appointment_reminder(appointment)
 
-This is a reminder about your upcoming advising appointment:
 
-Advisor: {appointment.advisor.user.get_full_name()}
-Date: {appointment.date.strftime('%A, %B %d, %Y')}
-Time: {appointment.time.strftime('%I:%M %p')}
+def send_appointment_reminder(appointment):
+    """Send 24-hour reminder to both student and advisor; marks reminder_sent=True."""
+    subject_student = (
+        f"Reminder: Advising Appointment Tomorrow at {_fmt_time(appointment.time)}"
+    )
+    student_body = f"""Dear {_student_name(appointment)},
+
+This is a friendly reminder about your upcoming advising appointment tomorrow.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Advisor : {_advisor_name(appointment)}
+Date    : {_fmt_date(appointment.date)}
+Time    : {_fmt_time(appointment.time)}
 Duration: {appointment.duration} minutes
 Location: {appointment.location}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Please ensure you arrive on time or join the Teams meeting if online.
+Please arrive on time or join the Teams link if the meeting is online.
+If you need to cancel, please do so as soon as possible via the Advising Portal.
 
 Best regards,
 AURAK Advising System
 """
-    
-    return send_email_with_ics([appointment.student.email], subject, body)
+    advisor_body = f"""Dear {_advisor_name(appointment)},
+
+Reminder: you have a student advising session scheduled for tomorrow.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Student : {_student_name(appointment)}
+Date    : {_fmt_date(appointment.date)}
+Time    : {_fmt_time(appointment.time)}
+Duration: {appointment.duration} minutes
+Location: {appointment.location}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Best regards,
+AURAK Advising System
+"""
+    ok1 = _send([appointment.student.email], subject_student, student_body)
+    ok2 = _send(
+        [appointment.advisor.user.email],
+        f"Reminder: Session with {_student_name(appointment)} tomorrow",
+        advisor_body,
+    )
+    if ok1 or ok2:
+        appointment.reminder_sent = True
+        appointment.save(update_fields=["reminder_sent"])
+    return ok1 or ok2
+
+
+def send_all_pending_reminders():
+    """
+    Batch reminder sender — called on app load.
+    Finds all confirmed appointments within the next 24 hours
+    that have not yet received a reminder, and emails them.
+    Returns number of reminders sent.
+    """
+    try:
+        from ..models import Appointment
+        now      = datetime.datetime.now()
+        cutoff   = now + datetime.timedelta(hours=24)
+        pending  = Appointment.objects.filter(
+            status="confirmed",
+            reminder_sent=False,
+        ).select_related("student", "advisor__user")
+        sent = 0
+        for apt in pending:
+            apt_dt = datetime.datetime.combine(apt.date, apt.time)
+            if now <= apt_dt <= cutoff:
+                if send_appointment_reminder(apt):
+                    sent += 1
+        print(f"[REMINDERS] {sent} reminder(s) sent.")
+        return sent
+    except Exception as exc:
+        print(f"[REMINDERS] Error: {exc}")
+        return 0
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# RSVP INBOX SYNC  — polls Gmail via IMAP for Accept/Decline replies
+# ═══════════════════════════════════════════════════════════════════════════
+
+def sync_rsvp_from_inbox():
+    """
+    Scan the advising inbox for unread calendar-reply emails (METHOD:REPLY).
+
+    • ACCEPTED → log only (appointment already confirmed)
+    • DECLINED → cancel appointment + send ICS CANCEL to all parties
+                 + if advisor declined, also send a plain notice to student
+
+    Returns { "processed": int, "accepted": int, "declined": int, "errors": int }
+    """
+    stats = {"processed": 0, "accepted": 0, "declined": 0, "errors": 0}
+    try:
+        from ..models import Appointment
+
+        mail = imaplib.IMAP4_SSL(IMAP_SERVER, IMAP_PORT)
+        mail.login(EMAIL_SENDER, EMAIL_PASSWORD)
+        mail.select("INBOX")
+
+        _, msg_ids = mail.search(None, "UNSEEN")
+        ids = msg_ids[0].split() if msg_ids[0] else []
+
+        for uid_bytes in ids:
+            try:
+                _, msg_data = mail.fetch(uid_bytes, "(RFC822)")
+                raw = msg_data[0][1]
+                msg = email_lib.message_from_bytes(raw)
+
+                ics_payload = None
+                for part in msg.walk():
+                    if "calendar" in part.get_content_type():
+                        payload = part.get_payload(decode=True)
+                        if payload:
+                            text = payload.decode("utf-8", errors="ignore")
+                            if "METHOD:REPLY" in text.upper():
+                                ics_payload = text
+                                break
+
+                if not ics_payload:
+                    continue
+
+                event_uid      = _parse_ics_field(ics_payload, "UID")
+                partstat       = _parse_ics_partstat(ics_payload)
+                attendee_email = _parse_ics_attendee_email(ics_payload)
+
+                if not event_uid or not partstat:
+                    continue
+
+                try:
+                    appointment = Appointment.objects.select_related(
+                        "student", "advisor__user"
+                    ).get(calendar_uid=event_uid)
+                except Appointment.DoesNotExist:
+                    mail.store(uid_bytes, "+FLAGS", "\\Seen")
+                    continue
+
+                stats["processed"] += 1
+
+                if partstat.upper() == "ACCEPTED":
+                    stats["accepted"] += 1
+                    print(f"[RSVP] ✓ Accepted — apt #{appointment.id} by {attendee_email}")
+
+                elif partstat.upper() == "DECLINED":
+                    stats["declined"] += 1
+                    print(f"[RSVP] ✗ Declined — apt #{appointment.id} by {attendee_email}")
+
+                    if appointment.status in ("confirmed", "pending"):
+                        is_student = (
+                            attendee_email
+                            and attendee_email.lower() == appointment.student.email.lower()
+                        )
+                        appointment.status = "cancelled"
+                        appointment.rejection_reason = (
+                            f"Calendar invite declined by "
+                            f"{'student' if is_student else 'advisor'} "
+                            f"({attendee_email})"
+                        )
+                        appointment.save()
+
+                        # Send ICS CANCEL to remove from everyone's calendar
+                        send_appointment_cancellation(
+                            appointment,
+                            reason=f"Calendar invite declined by {attendee_email}.",
+                        )
+
+                        # If advisor declined, also send a plain-language note to student
+                        if not is_student:
+                            _send(
+                                [appointment.student.email],
+                                f"Your appointment on {_fmt_date(appointment.date)} was declined",
+                                f"""Dear {_student_name(appointment)},
+
+Your advisor declined the calendar invite for your appointment on \
+{_fmt_date(appointment.date)} at {_fmt_time(appointment.time)}.
+
+The appointment has been cancelled. Please log in to the AURAK Advising Portal \
+to book a new slot.
+
+Best regards,
+AURAK Advising System
+""",
+                            )
+
+                mail.store(uid_bytes, "+FLAGS", "\\Seen")
+
+            except Exception as loop_err:
+                stats["errors"] += 1
+                print(f"[RSVP] Error processing message {uid_bytes}: {loop_err}")
+
+        mail.logout()
+
+    except imaplib.IMAP4.error as imap_err:
+        print(f"[RSVP] IMAP error: {imap_err}")
+        stats["errors"] += 1
+    except Exception as exc:
+        print(f"[RSVP] Unexpected error: {exc}")
+        stats["errors"] += 1
+
+    return stats
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# ICS text parsing helpers
+# ─────────────────────────────────────────────────────────────────────────
+
+def _parse_ics_field(ics_text, field_name):
+    """Extract plain value from 'FIELD:value' line."""
+    for line in ics_text.splitlines():
+        m = re.match(rf"^{field_name}[^:]*:(.+)$", line.strip(), re.IGNORECASE)
+        if m:
+            return m.group(1).strip()
+    return None
+
+
+def _parse_ics_partstat(ics_text):
+    """Extract PARTSTAT= from any ATTENDEE line."""
+    for line in ics_text.splitlines():
+        if line.strip().upper().startswith("ATTENDEE"):
+            m = re.search(r"PARTSTAT=([A-Z\-]+)", line, re.IGNORECASE)
+            if m:
+                return m.group(1)
+    return None
+
+
+def _parse_ics_attendee_email(ics_text):
+    """Extract mailto: address from ATTENDEE line."""
+    for line in ics_text.splitlines():
+        if line.strip().upper().startswith("ATTENDEE"):
+            m = re.search(r"mailto:(.+)$", line, re.IGNORECASE)
+            if m:
+                return m.group(1).strip()
+    return None
+

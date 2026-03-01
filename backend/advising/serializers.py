@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from .models import (
     Advisor, Appointment, AdvisorSchedule, AdvisorBusySlot,
-    AdvisorLeave, PublicHoliday, StudentSchedule
+    AdvisorLeave, PublicHoliday, StudentSchedule, StudentBusySlot
 )
 from accounts.serializers import UserSerializer
 from accounts.models import User
@@ -114,3 +114,10 @@ class StudentScheduleSerializer(serializers.ModelSerializer):
         model = StudentSchedule
         fields = '__all__'
         read_only_fields = ['created_at']
+
+
+class StudentBusySlotSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = StudentBusySlot
+        fields = '__all__'
+        read_only_fields = ['created_at', 'student']

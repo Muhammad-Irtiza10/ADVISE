@@ -3,24 +3,32 @@ from rest_framework.decorators import api_view, permission_classes, action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 import datetime
 
 from .models import (
     Advisor, Appointment, AdvisorSchedule, AdvisorBusySlot,
-    AdvisorLeave, PublicHoliday, StudentSchedule
+    AdvisorLeave, PublicHoliday, StudentSchedule, StudentBusySlot
 )
 from .serializers import (
     AdvisorSerializer, AppointmentSerializer, AppointmentCreateSerializer,
     AdvisorScheduleSerializer, AdvisorBusySlotSerializer, AdvisorLeaveSerializer,
-    PublicHolidaySerializer, StudentScheduleSerializer, AdvisorBasicSerializer
+    PublicHolidaySerializer, StudentScheduleSerializer, AdvisorBasicSerializer,
+    StudentBusySlotSerializer
 )
 from .services.slot_service import (
     generate_available_slots, validate_appointment_slot,
     get_substitute_advisor, is_advisor_on_leave, is_public_holiday
 )
 from .services.email_service import (
-    send_appointment_confirmation, send_appointment_notification_to_advisor,
-    send_appointment_cancellation
+    send_appointment_confirmation,
+    send_appointment_notification_to_advisor,
+    send_appointment_request_received,
+    send_appointment_rejection,
+    send_appointment_cancellation,
+    send_reschedule_notification,
+    send_all_pending_reminders,
+    sync_rsvp_from_inbox,
 )
 
 # ========================================
@@ -70,18 +78,44 @@ def get_advisors(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_my_advisor(request):
-    """Get the assigned advisor for the logged-in student"""
+    """
+    Get the assigned advisor for the logged-in student.
+    Automatically detects leave and returns substitute info transparently.
+    """
     student = request.user
     advisor = get_assigned_advisor_for_student(student)
-    
+
     if not advisor:
         return Response(
             {'message': 'No advisor assigned'},
             status=status.HTTP_404_NOT_FOUND
         )
-    
+
     serializer = AdvisorBasicSerializer(advisor)
-    return Response(serializer.data)
+    result = dict(serializer.data)
+
+    today = datetime.date.today()
+    if is_advisor_on_leave(advisor, today):
+        substitute = get_substitute_advisor(advisor, today)
+        result['is_on_leave'] = True
+        result['original_advisor_id'] = advisor.id
+        result['original_advisor_name'] = advisor.user.get_full_name()
+        if substitute:
+            sub_data = AdvisorBasicSerializer(substitute).data
+            result['substitute_advisor'] = dict(sub_data)
+            # Active booking target becomes the substitute
+            result['id'] = substitute.id
+            result['name'] = substitute.user.get_full_name()
+            result['email'] = substitute.user.email
+            result['department'] = substitute.department
+            result['office_location'] = substitute.office_location
+        else:
+            result['substitute_advisor'] = None
+    else:
+        result['is_on_leave'] = False
+        result['substitute_advisor'] = None
+
+    return Response(result)
 
 
 @api_view(['GET'])
@@ -148,7 +182,7 @@ def book_appointment(request):
     advisor = Advisor.objects.get(id=data['advisor_id'])
     date_obj = datetime.datetime.strptime(data['date'], '%Y-%m-%d').date()
     time_obj = datetime.datetime.strptime(data['time'], '%H:%M').time()
-    duration = data.get('duration', 15)
+    duration = int(data.get('duration', 15))
     
     is_valid, error_msg = validate_appointment_slot(
         advisor, date_obj, time_obj, duration, student=request.user
@@ -162,10 +196,11 @@ def book_appointment(request):
     
     # Create appointment
     appointment = serializer.save()
-    
-    # Send notification to advisor
+
+    # Notify advisor of new request + acknowledge student
     send_appointment_notification_to_advisor(appointment)
-    
+    send_appointment_request_received(appointment)
+
     return Response(
         {
             'message': 'Appointment request submitted successfully',
@@ -187,50 +222,73 @@ def get_my_appointments(request):
 @api_view(['PATCH'])
 @permission_classes([IsAuthenticated])
 def cancel_appointment(request, appointment_id):
-    """Cancel a pending/confirmed appointment"""
+    """Cancel a pending/confirmed appointment — requires reason; blocked within 15 minutes"""
     appointment = get_object_or_404(Appointment, id=appointment_id, student=request.user)
-    
+
     if appointment.status not in ['pending', 'confirmed', 'reschedule_pending']:
         return Response(
-            {'message': 'Cannot cancel this appointment'},
+            {'error': 'Cannot cancel this appointment'},
             status=status.HTTP_400_BAD_REQUEST
         )
-    
+
+    # Require a reason
+    reason = request.data.get('reason', '').strip()
+    if not reason:
+        return Response(
+            {'error': 'A cancellation reason is required'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # 15-minute buffer check
+    appt_naive = datetime.datetime.combine(appointment.date, appointment.time)
+    appt_aware = timezone.make_aware(appt_naive)
+    if timezone.now() >= appt_aware - datetime.timedelta(minutes=15):
+        return Response(
+            {'error': 'Cannot cancel within 15 minutes of the appointment time'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
     appointment.status = 'cancelled'
-    appointment.rejection_reason = request.data.get('reason', 'Cancelled by student')
+    appointment.rejection_reason = reason
     appointment.save()
-    
-    # Send cancellation email
-    send_appointment_cancellation(appointment, appointment.rejection_reason)
-    
+
+    send_appointment_cancellation(appointment, reason)
+
     return Response({'message': 'Appointment cancelled successfully'})
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def submit_feedback(request, appointment_id):
-    """Submit feedback for a completed appointment"""
+    """Submit feedback for a completed appointment (locked once submitted)"""
     appointment = get_object_or_404(Appointment, id=appointment_id, student=request.user)
-    
+
     if appointment.status != 'completed':
         return Response(
             {'message': 'Can only submit feedback for completed appointments'},
             status=status.HTTP_400_BAD_REQUEST
         )
-    
+
+    # Lock: prevent re-submission
+    if appointment.feedback_rating and appointment.feedback_rating > 0:
+        return Response(
+            {'message': 'Feedback has already been submitted for this appointment'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
     rating = request.data.get('rating')
     comment = request.data.get('comment', '')
-    
+
     if not rating or not (1 <= int(rating) <= 5):
         return Response(
             {'message': 'Rating must be between 1 and 5'},
             status=status.HTTP_400_BAD_REQUEST
         )
-    
+
     appointment.feedback_rating = int(rating)
     appointment.feedback_comment = comment
     appointment.save()
-    
+
     return Response({'message': 'Feedback submitted successfully'})
 
 
@@ -273,9 +331,9 @@ def approve_appointment(request, appointment_id):
     
     appointment = get_object_or_404(Appointment, id=appointment_id, advisor=advisor)
     
-    if appointment.status != 'pending':
+    if appointment.status not in ('pending', 'reschedule_pending'):
         return Response(
-            {'message': 'Can only approve pending appointments'},
+            {'message': 'Can only approve pending or reschedule-pending appointments'},
             status=status.HTTP_400_BAD_REQUEST
         )
     
@@ -302,9 +360,9 @@ def reject_appointment(request, appointment_id):
     
     appointment = get_object_or_404(Appointment, id=appointment_id, advisor=advisor)
     
-    if appointment.status != 'pending':
+    if appointment.status not in ('pending', 'reschedule_pending'):
         return Response(
-            {'message': 'Can only reject pending appointments'},
+            {'message': 'Can only reject pending or reschedule-pending appointments'},
             status=status.HTTP_400_BAD_REQUEST
         )
     
@@ -313,10 +371,10 @@ def reject_appointment(request, appointment_id):
     appointment.status = 'rejected'
     appointment.rejection_reason = reason
     appointment.save()
-    
-    # Send rejection notification
-    send_appointment_cancellation(appointment, reason)
-    
+
+    # Send dedicated rejection email (not a cancellation)
+    send_appointment_rejection(appointment)
+
     return Response({'message': 'Appointment rejected'})
 
 
@@ -490,9 +548,11 @@ def reschedule_appointment(request, appointment_id):
         booked_by=appointment.booked_by
     )
     
-    # Send notification
-    send_appointment_notification_to_advisor(new_appointment)
-    
+    # Send reschedule notification to advisor with old+new slot details
+    send_reschedule_notification(appointment, new_appointment)
+    # Acknowledge student that the reschedule request was received
+    send_appointment_request_received(new_appointment)
+
     serializer = AppointmentSerializer(new_appointment)
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
@@ -859,12 +919,13 @@ def leave_management(request):
         start_date = datetime.datetime.strptime(request.data.get('start_date'), '%Y-%m-%d').date()
         end_date = datetime.datetime.strptime(request.data.get('end_date'), '%Y-%m-%d').date()
         
-        # Check total leave days (max 14 days per year)
+        # Check total leave days (max 14 days per year — includes pending + approved)
+        from django.db import models as db_models
         total_leaves = AdvisorLeave.objects.filter(
             advisor=advisor,
-            status='approved',
+            status__in=('approved', 'pending'),
             start_date__year=datetime.date.today().year
-        ).aggregate(total=models.Sum('total_days'))['total'] or 0
+        ).aggregate(total=db_models.Sum('total_days'))['total'] or 0
         
         new_leave_days = (end_date - start_date).days + 1
         
@@ -921,3 +982,98 @@ def get_advisor_busy_slots(request):
     
     serializer = AdvisorBusySlotSerializer(busy_slots, many=True)
     return Response(serializer.data)
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_advisor_busy_slot(request, slot_id):
+    """
+    Delete a specific advisor busy slot
+    DELETE /api/advising/advisor/busy-slots/<slot_id>/
+    """
+    advisor = get_advisor_for_user(request.user)
+    if not advisor:
+        return Response(
+            {'error': 'Not authorized as advisor'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    slot = get_object_or_404(AdvisorBusySlot, id=slot_id, advisor=advisor)
+    slot.delete()
+    return Response({'message': 'Busy slot deleted successfully'}, status=status.HTTP_200_OK)
+
+
+# ========================================
+# STUDENT BUSY SLOT APIS (One-time events)
+# ========================================
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def student_busy_slots(request):
+    """
+    GET  /api/advising/student-busy-slots/ — list student's one-time events
+    POST /api/advising/student-busy-slots/ — add a new one-time event
+    Body: { date, start_time, end_time, event_name, notes (optional) }
+    """
+    if request.method == 'GET':
+        slots = StudentBusySlot.objects.filter(
+            student=request.user
+        ).order_by('date', 'start_time')
+        serializer = StudentBusySlotSerializer(slots, many=True)
+        return Response(serializer.data)
+
+    # POST
+    serializer = StudentBusySlotSerializer(data=request.data)
+    if serializer.is_valid():
+        serializer.save(student=request.user)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_student_busy_slot(request, slot_id):
+    """
+    DELETE /api/advising/student-busy-slots/<slot_id>/
+    """
+    slot = get_object_or_404(StudentBusySlot, id=slot_id, student=request.user)
+    slot.delete()
+    return Response({'message': 'Event deleted successfully'}, status=status.HTTP_200_OK)
+
+
+# ========================================
+# AUTOMATED REMINDERS
+# ========================================
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def trigger_reminders(request):
+    """
+    POST /api/advising/reminders/trigger/
+    Sends 24-hour reminder emails for all confirmed appointments
+    within the next 24 hours that haven't been reminded yet.
+    Called automatically when the frontend loads (advisor or student).
+    """
+    sent = send_all_pending_reminders()
+    return Response({'message': f'{sent} reminder(s) sent.', 'count': sent})
+
+
+# ========================================
+# RSVP CALENDAR SYNC
+# ========================================
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def sync_rsvp(request):
+    """
+    POST /api/advising/rsvp/sync/
+    Polls the advising inbox for calendar Accept/Decline replies.
+    • Accepted  → log only
+    • Declined  → cancel appointment + send ICS CANCEL to both parties
+    """
+    stats = sync_rsvp_from_inbox()
+    return Response({
+        'message': 'RSVP sync complete',
+        'processed': stats['processed'],
+        'accepted':  stats['accepted'],
+        'declined':  stats['declined'],
+        'errors':    stats['errors'],
+    })

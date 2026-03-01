@@ -45,7 +45,7 @@ const advisorNavItems = [
   { icon: BookOpen, label: "Seat Availability", path: "/dashboard/seat-availability" },
   { icon: CalendarCheck, label: "My Schedules", path: "/dashboard/schedule-results" },
   { icon: Calculator, label: "GPA Calculator", path: "/dashboard/gpa-calculator" },
-  { icon: ClipboardList, label: "Booking Management", path: "/dashboard/booking-management" },
+  { icon: ClipboardList, label: "Advisor Dashboard", path: "/dashboard/booking-management" },
   { icon: MessageCircle, label: "AI Assistant", path: "/dashboard/assistant" },
   { icon: MessageSquare, label: "Feedback", path: "/dashboard/feedback" },
 ];
