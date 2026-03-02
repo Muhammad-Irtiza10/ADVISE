@@ -242,3 +242,35 @@ def search_students(request):
         })
 
     return Response(results)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_my_advisor(request):
+    """
+    GET /api/auth/my-advisor/
+    Returns the assigned advisor's name for the logged-in student.
+    Uses the same matching logic as the advisor booking system.
+    """
+    user = request.user
+    if user.user_type != 'student':
+        return Response({'advisor_name': None})
+
+    from advising.models import Advisor
+    # Mirror the logic in advising/views.py get_assigned_advisor_for_student
+    advisor = None
+    if user.program:
+        for a in Advisor.objects.filter(is_active=True).select_related('user'):
+            if user.program.name in a.assigned_majors:
+                advisor = a
+                break
+
+    if not advisor:
+        # Fallback: first active advisor
+        advisor = Advisor.objects.filter(is_active=True).select_related('user').first()
+
+    if advisor:
+        full_name = advisor.user.get_full_name() or advisor.user.email
+        return Response({'advisor_name': full_name})
+
+    return Response({'advisor_name': None})

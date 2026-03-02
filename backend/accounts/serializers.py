@@ -12,11 +12,12 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
     program = serializers.CharField(write_only=True, required=False)  # Accept program code (e.g., "CS", "CE", "SE")
     student_id = serializers.CharField(required=False)
     year_of_study = serializers.IntegerField(required=False)
+    admitted_term = serializers.CharField(required=False, allow_blank=True)  # e.g. "Fall 2025"
     user_type = serializers.CharField(write_only=True, required=False, default='student')
     
     class Meta:
         model = User
-        fields = ['email', 'password', 'first_name', 'last_name', 'student_id', 'program', 'year_of_study', 'user_type']
+        fields = ['email', 'password', 'first_name', 'last_name', 'student_id', 'program', 'year_of_study', 'admitted_term', 'user_type']
     
     def validate(self, data):
         """Custom validation based on user_type"""
@@ -57,6 +58,8 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             user_data['student_id'] = validated_data['student_id']
             user_data['program'] = program
             user_data['year_of_study'] = validated_data['year_of_study']
+            if validated_data.get('admitted_term'):
+                user_data['admitted_term'] = validated_data['admitted_term']
         
         user = User.objects.create_user(**user_data)
         return user
@@ -66,5 +69,5 @@ class UserSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = User
-        fields = ['id', 'email', 'first_name', 'last_name', 'student_id', 'program', 'year_of_study', 'is_email_verified', 'profile_picture', 'is_staff', 'is_superuser', 'user_type', 'is_advisor']
+        fields = ['id', 'email', 'first_name', 'last_name', 'student_id', 'program', 'year_of_study', 'admitted_term', 'is_email_verified', 'profile_picture', 'is_staff', 'is_superuser', 'user_type', 'is_advisor']
 

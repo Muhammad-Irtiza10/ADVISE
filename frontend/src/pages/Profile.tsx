@@ -36,6 +36,8 @@ const Profile = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [predictedGraduation, setPredictedGraduation] = useState<string>("To be determined");
+  const [advisorName, setAdvisorName] = useState<string>("Not assigned");
+  const [hasTranscript, setHasTranscript] = useState(false);
 
   useEffect(() => {
     const fetchStudentData = async () => {
@@ -56,6 +58,17 @@ const Profile = () => {
         let userData = null;
         if (userResponse.ok) {
           userData = await userResponse.json();
+        }
+
+        // Fetch assigned advisor name (for students)
+        if (userType === 'student') {
+          const advisorResponse = await fetch("http://localhost:8000/api/auth/my-advisor/", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (advisorResponse.ok) {
+            const advisorData = await advisorResponse.json();
+            if (advisorData.advisor_name) setAdvisorName(advisorData.advisor_name);
+          }
         }
 
         // If advisor, use basic user data instead of transcript
@@ -126,6 +139,25 @@ const Profile = () => {
           if (graduationData?.graduation_prediction?.predicted_graduation) {
             setPredictedGraduation(graduationData.graduation_prediction.predicted_graduation);
           }
+          setHasTranscript(true);
+        } else if (userData) {
+          // No transcript yet — show data from registration
+          const yearLabels: Record<number, string> = { 1: 'Freshman', 2: 'Sophomore', 3: 'Junior', 4: 'Senior' };
+          const yearOfStudy: number = userData.year_of_study || 0;
+          setStudentInfo({
+            name: `${userData.first_name || ""} ${userData.last_name || ""}`.trim() || "Student",
+            studentId: userData.student_id || "N/A",
+            email: userData.email || "N/A",
+            major: userData.program?.name || "Not specified",
+            school: "American University of Ras Al Khaimah",
+            admittedTerm: userData.admitted_term || "Not specified",
+            levelStanding: yearLabels[yearOfStudy] || "Not specified",
+            nationality: "Not specified",
+            gpa: "0.00",
+            creditsEarned: 0,
+            creditsRequired: 127,
+            profilePicture: userData.profile_picture || null,
+          });
         }
       } catch (error) {
         console.error("Error fetching student data:", error);
@@ -354,8 +386,8 @@ const Profile = () => {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex justify-between py-3 border-b border-border/50">
-              <span className="text-muted-foreground">Major</span>
-              <span className="text-foreground font-medium">{studentInfo.major}</span>
+              <span className="text-muted-foreground shrink-0">Major</span>
+              <span className="text-foreground font-medium text-right ml-4 max-w-[55%]">{studentInfo.major}</span>
             </div>
             <div className="flex justify-between py-3 border-b border-border/50">
               <span className="text-muted-foreground">School</span>
@@ -367,7 +399,7 @@ const Profile = () => {
             </div>
             <div className="flex justify-between py-3">
               <span className="text-muted-foreground">Academic Advisor</span>
-              <span className="text-foreground font-medium">Dr. Sarah Johnson</span>
+              <span className="text-foreground font-medium">{advisorName}</span>
             </div>
           </CardContent>
         </Card>
@@ -386,7 +418,9 @@ const Profile = () => {
             </div>
             <div className="flex justify-between py-3 border-b border-border/50">
               <span className="text-muted-foreground">Expected Graduation</span>
-              <span className="text-foreground font-medium">{expectedGraduation}</span>
+              <span className="text-foreground font-medium">
+                {hasTranscript ? expectedGraduation : "Upload transcript"}
+              </span>
             </div>
             <div className="flex justify-between py-3 border-b border-border/50">
               <span className="text-muted-foreground">Class Standing</span>

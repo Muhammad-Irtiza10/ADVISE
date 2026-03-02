@@ -30,6 +30,8 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
     confirmPassword: "",
     program: "",
     yearOfStudy: "",
+    enrolledSemester: "",   // "Fall" or "Spring"
+    enrolledYear: "",        // e.g. "2025"
     // Advisor-specific fields
     department: "",
     officeLocation: "",
@@ -59,6 +61,8 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
         confirmPassword: "",
         program: "",
         yearOfStudy: "",
+        enrolledSemester: "",
+        enrolledYear: "",
         department: "",
         officeLocation: "",
         bio: "",
@@ -106,6 +110,9 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
         registrationData.student_id = formData.studentId;
         registrationData.program = formData.program;
         registrationData.year_of_study = parseInt(formData.yearOfStudy);
+        if (formData.enrolledSemester && formData.enrolledYear) {
+          registrationData.admitted_term = `${formData.enrolledSemester} ${formData.enrolledYear}`;
+        }
       } else {
         // Advisor-specific fields
         registrationData.department = formData.department;
@@ -315,6 +322,35 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
                         <SelectItem value="2">Year 2</SelectItem>
                         <SelectItem value="3">Year 3</SelectItem>
                         <SelectItem value="4">Year 4</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="enrolledSemester">Start Semester</Label>
+                    <Select value={formData.enrolledSemester} onValueChange={(value) => setFormData({ ...formData, enrolledSemester: value })}>
+                      <SelectTrigger className="bg-secondary/50">
+                        <SelectValue placeholder="Fall / Spring" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Fall">Fall</SelectItem>
+                        <SelectItem value="Spring">Spring</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="enrolledYear">Enrollment Year</Label>
+                    <Select value={formData.enrolledYear} onValueChange={(value) => setFormData({ ...formData, enrolledYear: value })}>
+                      <SelectTrigger className="bg-secondary/50">
+                        <SelectValue placeholder="e.g. 2025" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Array.from({ length: 10 }, (_, i) => 2020 + i).map(y => (
+                          <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>

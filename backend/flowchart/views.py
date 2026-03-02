@@ -251,16 +251,8 @@ def get_flowchart_data(request):
         print(f"[FLOWCHART DEBUG] Academic year result: {academic_year}")
         
         if not academic_year:
-            # Try to get transcript directly for debugging
-            try:
-                transcript = Transcript.objects.get(user=target_user)
-                print(f"[FLOWCHART DEBUG] Transcript exists! Admitted term: {transcript.admitted_term}")
-                print(f"[FLOWCHART DEBUG] Transcript program: {transcript.program_name}")
-            except Transcript.DoesNotExist:
-                print(f"[FLOWCHART ERROR] No transcript found for user {target_user.student_id}")
-            
             return Response(
-                {'error': f'Cannot determine academic year. Please upload your transcript first. (User: {target_user.student_id}, Has transcript: {hasattr(target_user, "transcript")})'},
+                {'error': 'Cannot determine your academic year. Please upload your transcript, or ensure your enrollment term was set during registration.'},
                 status=status.HTTP_400_BAD_REQUEST
             )
         
@@ -281,6 +273,7 @@ def get_flowchart_data(request):
             )
         
         # Get transcript data for statuses
+        transcript = None
         try:
             transcript = Transcript.objects.get(user=target_user)
             # Extract the 'rows' array from course_json if it exists (already deduplicated)

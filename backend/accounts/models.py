@@ -23,6 +23,8 @@ class User(AbstractUser):
         null=True, 
         blank=True  # Optional for admins
     )
+    # Enrollment term entered at registration, e.g. "Fall 2025"
+    admitted_term = models.CharField(max_length=20, blank=True, null=True)
     
     # Profile picture
     profile_picture = models.ImageField(upload_to='profile_pictures/', blank=True, null=True)
@@ -66,45 +68,42 @@ class User(AbstractUser):
     def get_academic_year(self):
         """
         Get the academic year based on transcript's admitted_term.
-        Parses "Fall 2022" or "Spring 2023" from transcript.
-        
-        Returns:
-            "2022-2023" for Fall 2022
-            "2022-2023" for Spring 2023
-            None if no transcript or can't parse
+        Falls back to user's own admitted_term field if no transcript.
+        Returns "2022-2023" style string, or None.
         """
-        try:
-            # Get transcript if exists
-            if not hasattr(self, 'transcript'):
-                print(f"[ACADEMIC_YEAR DEBUG] User {self.student_id} has no transcript attribute")
-                return None
-            
-            transcript = self.transcript
-            admitted_term = transcript.admitted_term
-            
-            print(f"[ACADEMIC_YEAR DEBUG] User {self.student_id}: admitted_term = '{admitted_term}'")
-            
-            if not admitted_term:
-                print(f"[ACADEMIC_YEAR DEBUG] User {self.student_id}: admitted_term is empty")
-                return None
-            
-            # Parse "Fall 2022" or "Spring 2023"
+        def _parse_term_to_year(admitted_term):
             match = re.search(r'(Fall|Spring)\s+(\d{4})', admitted_term, re.IGNORECASE)
             if not match:
-                print(f"[ACADEMIC_YEAR DEBUG] User {self.student_id}: Could not parse admitted_term '{admitted_term}'")
                 return None
-            
             semester = match.group(1).capitalize()
             year = int(match.group(2))
-            
             if semester == 'Fall':
-                academic_year = f"{year}-{year + 1}"
+                return f"{year}-{year + 1}"
             else:  # Spring
-                academic_year = f"{year - 1}-{year}"
-            
-            print(f"[ACADEMIC_YEAR DEBUG] User {self.student_id}: Calculated academic year = '{academic_year}'")
-            return academic_year
-            
+                return f"{year - 1}-{year}"
+
+        try:
+            # Primary: read from uploaded transcript
+            if hasattr(self, 'transcript'):
+                admitted_term = self.transcript.admitted_term
+                print(f"[ACADEMIC_YEAR DEBUG] User {self.student_id}: admitted_term from transcript = '{admitted_term}'")
+                if admitted_term:
+                    result = _parse_term_to_year(admitted_term)
+                    if result:
+                        print(f"[ACADEMIC_YEAR DEBUG] User {self.student_id}: Calculated academic year = '{result}'")
+                        return result
+
+            # Fallback: use admitted_term stored on the user (set at registration)
+            if self.admitted_term:
+                print(f"[ACADEMIC_YEAR DEBUG] User {self.student_id}: admitted_term from user model = '{self.admitted_term}'")
+                result = _parse_term_to_year(self.admitted_term)
+                if result:
+                    print(f"[ACADEMIC_YEAR DEBUG] User {self.student_id}: Calculated academic year from user = '{result}'")
+                    return result
+
+            print(f"[ACADEMIC_YEAR DEBUG] User {self.student_id}: no admitted_term available")
+            return None
+
         except Exception as e:
             print(f"[ACADEMIC_YEAR ERROR] User {self.student_id}: Exception - {e}")
             import traceback
