@@ -22,8 +22,6 @@ interface TranscriptCourse {
   status: string;
   grade?: string;
   term?: string; // e.g., "Fall 2024", "Spring 2025"
-  calculated_year?: string; // e.g., "Y1", "Y2"
-  calculated_semester?: string; // e.g., "S1", "S2", "S3"
 }
 
 interface FlowchartData {
@@ -277,21 +275,8 @@ const CourseFlow = () => {
     const processedCourses = new Set<string>();
     const courseIdMap = new Map<string, string>(); // Map original code to unique ID
 
-    // Build year/semester mapping from transcript (like app.py's year_sem_mapping)
-    // This maps course_code → (calculated_year, calculated_semester)
-    const transcriptYearSemMapping = new Map<string, { year: string; semester: string }>();
-    data.transcript.forEach((t: TranscriptCourse) => {
-      if (t.calculated_year && t.calculated_semester) {
-        transcriptYearSemMapping.set(t.course_code, {
-          year: t.calculated_year,
-          semester: t.calculated_semester
-        });
-      }
-    });
-
     // Group courses by year and semester for positioning
-    // Backend already updated year/semester based on term taken (like app.py's merge_status)
-    // So we use the year/semester from courses directly
+    // Courses always use their schedule file positions (no dynamic repositioning)
     const coursesByPosition = new Map<string, Course[]>();
     
     // First pass: generate uniqueIds for all courses to check mappings
@@ -307,31 +292,8 @@ const CourseFlow = () => {
     });
     
     data.courses.forEach(course => {
-      const uniqueId = courseToUniqueId.get(course);
-      
-      // Check if this is a placeholder course that's been mapped
-      const code = (course.code || "").trim();
-      const title = (course.title || "").trim();
-      const titleLower = title.toLowerCase();
-      
-      const isPlaceholder = !code || 
-                            code.toLowerCase() === "gen ed" ||
-                            titleLower.startsWith("free elective") ||
-                            titleLower.startsWith("technical elective");
-      
-      const mappedCourseCode = uniqueId ? courseMapping.get(uniqueId) : undefined;
-      
-      let actualYear = course.year || 'Y0';
-      let actualSemester = course.semester || 'S0';
-      
-      // If placeholder is mapped, use calculated year/semester from transcript
-      if (isPlaceholder && mappedCourseCode) {
-        const transcript = transcriptMap.get(mappedCourseCode);
-        if (transcript?.calculated_year && transcript?.calculated_semester) {
-          actualYear = transcript.calculated_year;
-          actualSemester = transcript.calculated_semester;
-        }
-      }
+      const actualYear = course.year || 'Y0';
+      const actualSemester = course.semester || 'S0';
       
       const posKey = `${actualYear}-${actualSemester}`;
       if (!coursesByPosition.has(posKey)) {
@@ -430,24 +392,18 @@ const CourseFlow = () => {
           let actualTitle = title;
           
           if (isPlaceholder && mappedCourseCode) {
-            // Placeholder is mapped - show the actual course code AND use its status/grade/year/semester
+            // Placeholder is mapped - show the actual course code and use its status/grade
+            // Position stays fixed at the schedule's year/semester
             actualDisplayLabel = mappedCourseCode;
             const transcript = transcriptMap.get(mappedCourseCode);
             actualTitle = transcript?.course_title || mappedCourseCode;
-            // IMPORTANT: Use the transcript course's status, grade, AND calculated year/semester
             status = transcript?.status || "not_taken";
             grade = transcript?.grade || undefined;
-            // Use calculated year/semester from term (if available)
-            if (transcript?.calculated_year && transcript?.calculated_semester) {
-              actualYear = transcript.calculated_year;
-              actualSemester = transcript.calculated_semester;
-            }
           }
           
           const displayLabel = actualDisplayLabel;
           
-          // Calculate grid position (4 courses per row)
-          // NOTE: Use actualYear and actualSemester (which may be from transcript for mapped placeholders)
+          // Calculate grid position (4 courses per row) using schedule-fixed position
           const row = Math.floor(gridIndex / COURSES_PER_ROW);
           const col = gridIndex % COURSES_PER_ROW;
           

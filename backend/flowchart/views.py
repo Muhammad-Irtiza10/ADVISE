@@ -199,12 +199,12 @@ def get_flowchart_data(request):
     Returns combined data for flowchart visualization:
     - User's transcript courses (completed, in progress) for status
     - Courses from user's specific schedule (based on major + academic year)
-    - Course positioning updated based on when student actually took courses (from transcript terms)
+    - Course statuses and grades updated from transcript; positions always follow the schedule file
     
-    IMPORTANT: Mimics app.py's merge_status logic:
-    - Adds transferred courses not in schedule to courses list
-    - Overwrites year/semester for non-transferred courses based on term taken
-    - Keeps transferred courses in their schedule positions
+    IMPORTANT: merge_status logic:
+    - Updates course statuses and grades from transcript data
+    - Adds transferred courses not in schedule to courses list at Y1 S1
+    - Course positions always follow the schedule file (no dynamic repositioning based on term taken)
     
     Supports advisor context with ?student_id= parameter.
     """
@@ -350,27 +350,7 @@ def get_flowchart_data(request):
                     'is_transferred': True
                 })
         
-        # Calculate year/semester from terms (non-transferred only)
-        year_sem_mapping = {}
-        if term_mapping:
-            # Filter out transferred courses
-            filtered_term_mapping = {
-                code: term for code, term in term_mapping.items()
-                if grade_mapping.get(code, '') != 'T'
-            }
-            
-            if filtered_term_mapping:
-                year_sem_mapping = calculate_year_semester_from_terms(filtered_term_mapping)
-            
-            # Add transferred courses to mapping using their SCHEDULE positions
-            for c in courses_data:
-                code = c.get('code', '')
-                grade = grade_mapping.get(code, '')
-                
-                if grade == 'T' and code and c.get('year') and c.get('semester'):
-                    year_sem_mapping[code] = (c['year'], c['semester'])
-        
-        # Add transferred courses NOT in schedule to courses_data (like app.py line 883-895)
+        # Add transferred courses NOT in schedule to courses_data
         if transferred_courses:
             existing_codes = {c['code'] for c in courses_data}
             for tc in transferred_courses:
@@ -388,7 +368,7 @@ def get_flowchart_data(request):
                         'corequisites': []
                     })
         
-        # Update each course with status, grade, and OVERWRITE year/semester (like app.py line 897-999)
+        # Update each course with status and grade from transcript (positions unchanged from schedule)
         for c in courses_data:
             course_code = c['code']
             
@@ -428,50 +408,6 @@ def get_flowchart_data(request):
             
             if grade:
                 c['grade'] = grade
-            
-            # CRITICAL: Update year/semester for NON-transferred courses from term calculation
-            current_grade = grade_mapping.get(course_code, '')
-            
-            # Also check OR alternatives for transferred status
-            if not current_grade and (" or " in course_code.lower() or " OR " in course_code):
-                alternatives = re.split(r'\s+or\s+', course_code, flags=re.IGNORECASE)
-                alternatives = [alt.strip().upper() for alt in alternatives]
-                
-                for alt in alternatives:
-                    if alt in grade_mapping:
-                        current_grade = grade_mapping[alt]
-                        break
-            
-            is_transferred = (current_grade == 'T')
-            
-            # For non-transferred courses, check year_sem_mapping (also check OR alternatives)
-            if not is_transferred and year_sem_mapping:
-                year_sem = year_sem_mapping.get(course_code)
-                
-                # If no direct match, check OR alternatives
-                if not year_sem and (" or " in course_code.lower() or " OR " in course_code):
-                    alternatives = re.split(r'\s+or\s+', course_code, flags=re.IGNORECASE)
-                    alternatives = [alt.strip().upper() for alt in alternatives]
-                    
-                    for alt in alternatives:
-                        if alt in year_sem_mapping:
-                            year_sem = year_sem_mapping[alt]
-                            break
-                
-                if year_sem:
-                    # OVERWRITE schedule position with actual term-based position
-                    year, semester = year_sem
-                    c['year'] = year
-                    c['semester'] = semester
-            # Transferred courses keep their schedule year/semester (no update)
-        
-        # Add calculated year/semester to transcript rows for frontend reference
-        for row in transcript_data:
-            code = row.get('course_code', '').strip()
-            if code in year_sem_mapping:
-                calc_year, calc_sem = year_sem_mapping[code]
-                row['calculated_year'] = calc_year
-                row['calculated_semester'] = calc_sem
         
         # Load saved course mappings from transcript model
         saved_mappings = {}
