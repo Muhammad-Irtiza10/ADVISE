@@ -691,81 +691,93 @@ class DegreeProgressView(generics.RetrieveAPIView):
                 cr = 0.0
             earned_lookup[self._norm(code)] = cr
 
-        # ── Build normalised code sets per category ──────────────────────────
+        # ── Helpers ───────────────────────────────────────────────────────────
         def norm_list(lst):
             return {self._norm(c) for c in lst if isinstance(c, str)}
-
-        gen_ed_set = norm_list(req.gen_ed_courses)
-        school_set = norm_list(req.school_req_courses)
-        major_core_set = norm_list(req.major_core_courses)
-        tech_pool_set = norm_list(req.major_tech_elective_courses)
-
-        # ── Assign each earned course to exactly one category ─────────────────
-        # Priority: gen_ed → school_req → major_core → tech_elective → gen_ed_placeholder → free_elective
-        gen_ed_earned = 0.0
-        school_earned = 0.0
-        major_core_earned = 0.0
-        tech_elective_earned = 0.0
-        gen_ed_placeholder_earned = 0.0
-        free_elective_earned = 0.0
-
-        for norm_code, cr in earned_lookup.items():
-            if norm_code in gen_ed_set:
-                gen_ed_earned += cr
-            elif norm_code in school_set:
-                school_earned += cr
-            elif norm_code in major_core_set:
-                major_core_earned += cr
-            elif norm_code in tech_pool_set:
-                tech_elective_earned = min(
-                    tech_elective_earned + cr,
-                    req.major_tech_elective_credits,  # cap at required
-                )
-            elif gen_ed_placeholder_earned < req.gen_ed_placeholder_credits:
-                # Fill Gen Ed placeholder slots first
-                space = req.gen_ed_placeholder_credits - gen_ed_placeholder_earned
-                gen_ed_placeholder_earned += min(cr, space)
-            else:
-                free_elective_earned = min(
-                    free_elective_earned + cr,
-                    req.free_elective_credits_required,  # cap at required
-                )
-
-        # ── Aggregate into the 4 bars ─────────────────────────────────────────
-        total_gen_ed_earned = gen_ed_earned + gen_ed_placeholder_earned
-        total_major_earned = major_core_earned + tech_elective_earned
 
         def pct(earned, required):
             if not required:
                 return 0
             return round(min(earned / required * 100, 100), 1)
 
-        categories = [
-            {
-                "title": req.gen_ed_label,
-                "earned": round(total_gen_ed_earned, 1),
-                "required": req.gen_ed_credits_required,
-                "progress": pct(total_gen_ed_earned, req.gen_ed_credits_required),
-            },
-            {
-                "title": req.school_req_label,
-                "earned": round(school_earned, 1),
-                "required": req.school_req_credits_required,
-                "progress": pct(school_earned, req.school_req_credits_required),
-            },
-            {
-                "title": req.major_label,
-                "earned": round(total_major_earned, 1),
-                "required": req.major_credits_required,
-                "progress": pct(total_major_earned, req.major_credits_required),
-            },
-            {
-                "title": req.elective_label,
-                "earned": round(free_elective_earned, 1),
-                "required": req.free_elective_credits_required,
-                "progress": pct(free_elective_earned, req.free_elective_credits_required),
-            },
-        ]
+        # ── First pass: assign courses to named categories ─────────────────────
+        # Order in req.categories defines priority (first match wins).
+        assigned = set()          # norm codes already claimed by a category
+        cat_earned = {}           # {index: float}
+
+        for i, cat in enumerate(req.categories):
+            cat_type = cat.get("type", "")
+
+            if cat_type == "gen_ed":
+                course_set = norm_list(cat.get("courses", []))
+                earned = 0.0
+                for nc, cr in earned_lookup.items():
+                    if nc not in assigned and nc in course_set:
+                        earned += cr
+                        assigned.add(nc)
+                cat_earned[i] = earned
+
+            elif cat_type == "school_req":
+                course_set = norm_list(cat.get("courses", []))
+                earned = 0.0
+                for nc, cr in earned_lookup.items():
+                    if nc not in assigned and nc in course_set:
+                        earned += cr
+                        assigned.add(nc)
+                cat_earned[i] = earned
+
+            elif cat_type == "major_core":
+                core_set = norm_list(cat.get("courses", []))
+                tech_pool = norm_list(cat.get("tech_elective_pool", []))
+                tech_cap = float(cat.get("tech_elective_cap", 0))
+
+                core_earned = 0.0
+                for nc, cr in earned_lookup.items():
+                    if nc not in assigned and nc in core_set:
+                        core_earned += cr
+                        assigned.add(nc)
+
+                tech_earned = 0.0
+                for nc, cr in earned_lookup.items():
+                    if nc not in assigned and nc in tech_pool:
+                        tech_earned += cr
+                        assigned.add(nc)
+
+                cat_earned[i] = core_earned + min(tech_earned, tech_cap)
+
+            else:
+                # free_elective or unknown – deferred to second pass
+                cat_earned[i] = 0.0
+
+        # ── Second pass: distribute unassigned credits ─────────────────────────
+        # 1. Fill gen_ed placeholder slots (open-category courses e.g. any social science)
+        # 2. Remaining unassigned go to free_elective catch-all categories
+        remaining_pool = sum(cr for nc, cr in earned_lookup.items() if nc not in assigned)
+
+        for i, cat in enumerate(req.categories):
+            if cat.get("type") == "gen_ed":
+                placeholder = float(cat.get("placeholder_credits", 0))
+                if placeholder > 0:
+                    fill = min(remaining_pool, placeholder)
+                    cat_earned[i] += fill
+                    remaining_pool -= fill
+
+        for i, cat in enumerate(req.categories):
+            if cat.get("type") == "free_elective":
+                limit = float(cat.get("required_credits", 0))
+                cat_earned[i] = min(remaining_pool, limit)
+
+        # ── Build response ────────────────────────────────────────────────────
+        categories = []
+        for i, cat in enumerate(req.categories):
+            earned = cat_earned.get(i, 0.0)
+            required = cat.get("required_credits", 0)
+            categories.append({
+                "title": cat.get("label", f"Category {i + 1}"),
+                "earned": round(earned, 1),
+                "required": required,
+                "progress": pct(earned, required),
+            })
 
         return Response(
             {
