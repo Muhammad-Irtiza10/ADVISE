@@ -20,7 +20,7 @@ CS_DATA = dict(
     total_credits_required=127,
 
     # ── 1. University General Education Requirements ── 32 credits ──────────────
-    gen_ed_label="General Education",
+    gen_ed_label="University General Education Requirements",
     gen_ed_credits_required=32,
     gen_ed_placeholder_credits=6,   # Social & Behavioral Sciences (3) + Natural Sciences (3)
     gen_ed_courses=[
@@ -40,7 +40,7 @@ CS_DATA = dict(
     ],
 
     # ── 2. School of Engineering Requirements ── 26 credits ─────────────────────
-    school_req_label="School Requirements",
+    school_req_label="School of Engineering Requirements",
     school_req_credits_required=26,
     school_req_courses=[
         "PHYS 110",   # University Physics I          (3)
@@ -57,7 +57,7 @@ CS_DATA = dict(
 
     # ── 3. CS Program Requirements ── 63 credits ────────────────────────────────
     #        Core Courses: 57 cr  +  Technical Electives: 6 cr
-    major_label="Major Courses",
+    major_label="CS Program Requirements",
     major_credits_required=63,
     major_core_courses=[
         # Core Courses (57 cr)
@@ -102,7 +102,7 @@ CS_DATA = dict(
     ],
 
     # ── 4. Free Electives ── 6 credits ──────────────────────────────────────────
-    elective_label="Electives",
+    elective_label="Free Electives",
     free_elective_credits_required=6,
 )
 
