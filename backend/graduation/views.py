@@ -13,6 +13,7 @@ import re
 
 from transcript.models import Transcript, CourseRecord
 from flowchart.models import Course
+from .models import DegreeRequirements
 
 
 class SemesterTimelineView(generics.RetrieveAPIView):
@@ -603,3 +604,173 @@ class SmartStudyPlanView(generics.GenericAPIView):
                                 return False
         
         return True
+
+
+class DegreeProgressView(generics.RetrieveAPIView):
+    """
+    GET /api/graduation/degree-progress/
+
+    Returns real earned vs required credits for each of the 4 degree
+    progress bars, derived from the student's transcript and the
+    DegreeRequirements record for their major.
+
+    Supports advisor context via ?student_id= query param.
+    """
+    permission_classes = [IsAuthenticated]
+
+    # Statuses that count as credits earned toward the degree
+    EARNED_STATUSES = {"completed", "in_progress"}
+
+    @staticmethod
+    def _norm(code: str) -> str:
+        """Normalise a course code for comparison (upper, no spaces)."""
+        return code.strip().upper().replace(" ", "")
+
+    def get(self, request, *args, **kwargs):
+        user = request.user
+
+        # ── Advisor context ──────────────────────────────────────────────────
+        student_id_param = request.query_params.get("student_id")
+        if student_id_param and getattr(user, "user_type", None) == "advisor":
+            from accounts.models import User as AUser
+            try:
+                target_user = AUser.objects.get(student_id=student_id_param)
+            except AUser.DoesNotExist:
+                return Response(
+                    {"error": f"Student {student_id_param} not found"},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+        else:
+            target_user = user
+
+        # ── Resolve major ────────────────────────────────────────────────────
+        if not getattr(target_user, "program", None):
+            return Response(
+                {"error": "No program assigned to this student."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        major_code = target_user.program.code  # e.g. "CS"
+
+        # ── Load degree requirements ─────────────────────────────────────────
+        try:
+            req = DegreeRequirements.objects.get(major=major_code)
+        except DegreeRequirements.DoesNotExist:
+            return Response(
+                {
+                    "error": f"Degree requirements for {major_code} have not been configured yet.",
+                    "categories": [],
+                },
+                status=status.HTTP_200_OK,  # graceful – frontend shows empty bars
+            )
+
+        # ── Load transcript data ─────────────────────────────────────────────
+        course_rows = []
+        try:
+            transcript = Transcript.objects.get(user=target_user)
+            raw = transcript.course_json
+            if isinstance(raw, dict):
+                course_rows = raw.get("rows", [])
+            elif isinstance(raw, list):
+                course_rows = raw
+        except Transcript.DoesNotExist:
+            pass  # no transcript → all bars show 0 earned
+
+        # ── Build earned-credits lookup from transcript ───────────────────────
+        # { normalised_code: credits_float }
+        earned_lookup = {}
+        for row in course_rows:
+            code = (row.get("course_code") or "").strip()
+            if not code:
+                continue
+            st = (row.get("status") or "").strip().lower()
+            if st not in self.EARNED_STATUSES:
+                continue
+            try:
+                cr = float(row.get("credits") or 0)
+            except (TypeError, ValueError):
+                cr = 0.0
+            earned_lookup[self._norm(code)] = cr
+
+        # ── Build normalised code sets per category ──────────────────────────
+        def norm_list(lst):
+            return {self._norm(c) for c in lst if isinstance(c, str)}
+
+        gen_ed_set = norm_list(req.gen_ed_courses)
+        school_set = norm_list(req.school_req_courses)
+        major_core_set = norm_list(req.major_core_courses)
+        tech_pool_set = norm_list(req.major_tech_elective_courses)
+
+        # ── Assign each earned course to exactly one category ─────────────────
+        # Priority: gen_ed → school_req → major_core → tech_elective → gen_ed_placeholder → free_elective
+        gen_ed_earned = 0.0
+        school_earned = 0.0
+        major_core_earned = 0.0
+        tech_elective_earned = 0.0
+        gen_ed_placeholder_earned = 0.0
+        free_elective_earned = 0.0
+
+        for norm_code, cr in earned_lookup.items():
+            if norm_code in gen_ed_set:
+                gen_ed_earned += cr
+            elif norm_code in school_set:
+                school_earned += cr
+            elif norm_code in major_core_set:
+                major_core_earned += cr
+            elif norm_code in tech_pool_set:
+                tech_elective_earned = min(
+                    tech_elective_earned + cr,
+                    req.major_tech_elective_credits,  # cap at required
+                )
+            elif gen_ed_placeholder_earned < req.gen_ed_placeholder_credits:
+                # Fill Gen Ed placeholder slots first
+                space = req.gen_ed_placeholder_credits - gen_ed_placeholder_earned
+                gen_ed_placeholder_earned += min(cr, space)
+            else:
+                free_elective_earned = min(
+                    free_elective_earned + cr,
+                    req.free_elective_credits_required,  # cap at required
+                )
+
+        # ── Aggregate into the 4 bars ─────────────────────────────────────────
+        total_gen_ed_earned = gen_ed_earned + gen_ed_placeholder_earned
+        total_major_earned = major_core_earned + tech_elective_earned
+
+        def pct(earned, required):
+            if not required:
+                return 0
+            return round(min(earned / required * 100, 100), 1)
+
+        categories = [
+            {
+                "title": req.gen_ed_label,
+                "earned": round(total_gen_ed_earned, 1),
+                "required": req.gen_ed_credits_required,
+                "progress": pct(total_gen_ed_earned, req.gen_ed_credits_required),
+            },
+            {
+                "title": req.school_req_label,
+                "earned": round(school_earned, 1),
+                "required": req.school_req_credits_required,
+                "progress": pct(school_earned, req.school_req_credits_required),
+            },
+            {
+                "title": req.major_label,
+                "earned": round(total_major_earned, 1),
+                "required": req.major_credits_required,
+                "progress": pct(total_major_earned, req.major_credits_required),
+            },
+            {
+                "title": req.elective_label,
+                "earned": round(free_elective_earned, 1),
+                "required": req.free_elective_credits_required,
+                "progress": pct(free_elective_earned, req.free_elective_credits_required),
+            },
+        ]
+
+        return Response(
+            {
+                "major": major_code,
+                "total_credits_required": req.total_credits_required,
+                "categories": categories,
+            }
+        )

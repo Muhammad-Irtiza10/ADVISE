@@ -58,6 +58,13 @@ interface GraduationPrediction {
   future_terms_needed: number;
 }
 
+interface DegreeProgressCategory {
+  title: string;
+  earned: number;
+  required: number;
+  progress: number;
+}
+
 interface RecommendedCourse {
   code: string;
   title: string;
@@ -74,13 +81,6 @@ interface TimelineData {
   graduation_prediction: GraduationPrediction;
 }
 
-const milestones = [
-  { title: "Core Requirements", progress: 85, total: "34/40 credits" },
-  { title: "Major Courses", progress: 72, total: "54/75 credits" },
-  { title: "General Education", progress: 90, total: "27/30 credits" },
-  { title: "Electives", progress: 60, total: "9/15 credits" },
-];
-
 const GraduationTimeline = () => {
   const [timelineData, setTimelineData] = useState<TimelineData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -89,6 +89,7 @@ const GraduationTimeline = () => {
   const [recommendedCourses, setRecommendedCourses] = useState<RecommendedCourse[]>([]);
   const [loadingSmartPlan, setLoadingSmartPlan] = useState(false);
   const [showSmartPlan, setShowSmartPlan] = useState(false);
+  const [degreeProgress, setDegreeProgress] = useState<DegreeProgressCategory[]>([]);
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -130,6 +131,17 @@ const GraduationTimeline = () => {
       
       setTimelineData(response.data);
       setError(null);
+
+      // Fetch degree progress (non-blocking)
+      try {
+        const progressRes = await axios.get(
+          `${API_BASE_URL}/graduation/degree-progress/${queryParams}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        setDegreeProgress(progressRes.data.categories || []);
+      } catch {
+        // Silently ignore – bars will show empty state
+      }
     } catch (err: any) {
       console.error("[TIMELINE] Error fetching timeline:", err);
       setError(
@@ -456,26 +468,32 @@ const GraduationTimeline = () => {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
-              {milestones.map((milestone, index) => (
-                <div key={index}>
-                  <div className="flex justify-between text-sm mb-2">
-                    <span className="text-foreground font-medium">{milestone.title}</span>
-                    <span className="text-muted-foreground">{milestone.total}</span>
+              {degreeProgress.length > 0 ? (
+                degreeProgress.map((cat, index) => (
+                  <div key={cat.title}>
+                    <div className="flex justify-between text-sm mb-2">
+                      <span className="text-foreground font-medium">{cat.title}</span>
+                      <span className="text-muted-foreground">{cat.earned} / {cat.required} cr</span>
+                    </div>
+                    <div className="h-3 bg-secondary rounded-full overflow-hidden">
+                      <div
+                        className={cn(
+                          "h-full rounded-full transition-all duration-500",
+                          index === 0 ? "bg-year-1" :
+                          index === 1 ? "bg-year-4" :
+                          index === 2 ? "bg-year-2" : "bg-year-3"
+                        )}
+                        style={{ width: `${cat.progress}%` }}
+                      />
+                    </div>
+                    <p className="text-right text-xs text-muted-foreground mt-1">{cat.progress}%</p>
                   </div>
-                  <div className="h-3 bg-secondary rounded-full overflow-hidden">
-                    <div 
-                      className={cn(
-                        "h-full rounded-full transition-all duration-500",
-                        index === 0 ? "bg-year-1" :
-                        index === 1 ? "bg-year-4" :
-                        index === 2 ? "bg-year-2" : "bg-year-3"
-                      )}
-                      style={{ width: `${milestone.progress}%` }}
-                    />
-                  </div>
-                  <p className="text-right text-xs text-muted-foreground mt-1">{milestone.progress}%</p>
-                </div>
-              ))}
+                ))
+              ) : (
+                <p className="text-sm text-muted-foreground text-center py-4">
+                  Upload your transcript to see degree requirements progress.
+                </p>
+              )}
             </CardContent>
           </Card>
 

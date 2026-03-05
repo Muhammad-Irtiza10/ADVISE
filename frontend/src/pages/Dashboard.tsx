@@ -30,6 +30,13 @@ interface InProgressCourse {
   term: string;
 }
 
+interface DegreeProgressCategory {
+  title: string;
+  earned: number;
+  required: number;
+  progress: number;
+}
+
 const quickActions = [
   { icon: FileText, label: "Upload Transcript", path: "/dashboard/transcript", color: "bg-year-1/20 text-year-1" },
   { icon: Calendar, label: "View Timeline", path: "/dashboard/timeline", color: "bg-year-2/20 text-year-2" },
@@ -48,6 +55,7 @@ const Dashboard = () => {
   const [inProgressCourses, setInProgressCourses] = useState<InProgressCourse[]>([]);
   const [currentTerm, setCurrentTerm] = useState("Spring 2026");
   const [studentName, setStudentName] = useState("Student");
+  const [degreeProgress, setDegreeProgress] = useState<DegreeProgressCategory[]>([]);
   const [studentId, setStudentId] = useState<string>("");
   const [loggedInUserName, setLoggedInUserName] = useState("User");
 
@@ -109,6 +117,15 @@ const Dashboard = () => {
         const jsonResponse = await fetch(`http://localhost:8000/api/transcript/json/${queryParams}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
+
+        // Fetch degree progress (non-blocking – ok if not yet configured)
+        const progressResponse = await fetch(`http://localhost:8000/api/graduation/degree-progress/${queryParams}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (progressResponse.ok) {
+          const progressData = await progressResponse.json();
+          setDegreeProgress(progressData.categories || []);
+        }
 
         if (statsResponse.ok && gpaResponse.ok && jsonResponse.ok) {
           const statsData: TranscriptStats = await statsResponse.json();
@@ -344,42 +361,32 @@ setStudentId(currentStudentId);
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            <div>
-              <div className="flex justify-between text-sm mb-2">
-                <span className="text-muted-foreground">Core Requirements</span>
-                <span className="text-foreground font-medium">85%</span>
-              </div>
-              <div className="h-2 bg-secondary rounded-full overflow-hidden">
-                <div className="h-full bg-year-1 rounded-full transition-all" style={{ width: "85%" }} />
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between text-sm mb-2">
-                <span className="text-muted-foreground">Major Courses</span>
-                <span className="text-foreground font-medium">72%</span>
-              </div>
-              <div className="h-2 bg-secondary rounded-full overflow-hidden">
-                <div className="h-full bg-year-4 rounded-full transition-all" style={{ width: "72%" }} />
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between text-sm mb-2">
-                <span className="text-muted-foreground">General Education</span>
-                <span className="text-foreground font-medium">90%</span>
-              </div>
-              <div className="h-2 bg-secondary rounded-full overflow-hidden">
-                <div className="h-full bg-year-2 rounded-full transition-all" style={{ width: "90%" }} />
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between text-sm mb-2">
-                <span className="text-muted-foreground">Electives</span>
-                <span className="text-foreground font-medium">60%</span>
-              </div>
-              <div className="h-2 bg-secondary rounded-full overflow-hidden">
-                <div className="h-full bg-year-3 rounded-full transition-all" style={{ width: "60%" }} />
-              </div>
-            </div>
+            {degreeProgress.length > 0 ? (
+              degreeProgress.map((cat, index) => (
+                <div key={cat.title}>
+                  <div className="flex justify-between text-sm mb-2">
+                    <span className="text-muted-foreground">{cat.title}</span>
+                    <span className="text-foreground font-medium">
+                      {cat.earned} / {cat.required} cr &nbsp;·&nbsp; {cat.progress}%
+                    </span>
+                  </div>
+                  <div className="h-2 bg-secondary rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        index === 0 ? "bg-year-1" :
+                        index === 1 ? "bg-year-4" :
+                        index === 2 ? "bg-year-2" : "bg-year-3"
+                      }`}
+                      style={{ width: `${cat.progress}%` }}
+                    />
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="text-sm text-muted-foreground text-center py-4">
+                Upload your transcript to see degree progress.
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>
