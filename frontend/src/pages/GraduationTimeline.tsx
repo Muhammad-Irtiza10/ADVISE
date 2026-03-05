@@ -90,6 +90,8 @@ const GraduationTimeline = () => {
   const [loadingSmartPlan, setLoadingSmartPlan] = useState(false);
   const [showSmartPlan, setShowSmartPlan] = useState(false);
   const [degreeProgress, setDegreeProgress] = useState<DegreeProgressCategory[]>([]);
+  const [selectedTerm, setSelectedTerm] = useState<string>("");
+  const [semesterPlans, setSemesterPlans] = useState<Record<string, RecommendedCourse[]>>({});
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -157,6 +159,20 @@ const GraduationTimeline = () => {
     setExpandedSemester(expandedSemester === semesterKey ? null : semesterKey);
   };
 
+  const handleTermChange = (term: string) => {
+    setSelectedTerm(term);
+    
+    // If we already have a plan for this term, show it
+    if (semesterPlans[term]) {
+      setRecommendedCourses(semesterPlans[term]);
+      setShowSmartPlan(true);
+    } else {
+      // Reset display if no plan exists yet
+      setShowSmartPlan(false);
+      setRecommendedCourses([]);
+    }
+  };
+
   const generateSmartPlan = async () => {
     setLoadingSmartPlan(true);
     
@@ -172,8 +188,11 @@ const GraduationTimeline = () => {
         return;
       }
 
-      // Use predicted graduation term or default to next term
-      const predictedTerm = timelineData?.graduation_prediction.predicted_graduation || "Spring 2026";
+      // Use selected term or predicted graduation term
+      const predictedTerm = selectedTerm || timelineData?.graduation_prediction.predicted_graduation || "Spring 2026";
+      
+      // Get simulated completed courses from earlier semesters
+      const { simulatedCourses, simulatedPlaceholders } = getSimulatedCompletedCourses(predictedTerm);
       
       // Build query params for advisor
       const userType = localStorage.getItem("user_type");
@@ -184,7 +203,11 @@ const GraduationTimeline = () => {
 
       const response = await axios.post(
         `${API_BASE_URL}/graduation/smart-study-plan/${queryParams}`,
-        { term: predictedTerm },
+        { 
+          term: predictedTerm,
+          simulated_completed_courses: simulatedCourses,
+          simulated_placeholders: simulatedPlaceholders
+        },
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -195,17 +218,36 @@ const GraduationTimeline = () => {
       const { recommended_courses } = response.data;
 
       if (!recommended_courses || recommended_courses.length === 0) {
+        const isSummer = predictedTerm.toLowerCase().includes('summer');
+        const message = isSummer 
+          ? "No summer courses needed! Summer is typically for internships, which you've already completed."
+          : "You're all set! No additional courses needed or all prerequisites are not yet met.";
+        
         toast({
           title: "No Recommendations",
-          description: "You're all set! No additional courses needed or all prerequisites are not yet met.",
+          description: message,
         });
         setRecommendedCourses([]);
+        
+        // Store empty plan for this semester
+        setSemesterPlans(prev => ({
+          ...prev,
+          [predictedTerm]: []
+        }));
+        
         setShowSmartPlan(true);
         setLoadingSmartPlan(false);
         return;
       }
 
       setRecommendedCourses(recommended_courses);
+      
+      // Store plan for this semester
+      setSemesterPlans(prev => ({
+        ...prev,
+        [predictedTerm]: recommended_courses
+      }));
+      
       setShowSmartPlan(true);
       
       toast({
@@ -232,6 +274,112 @@ const GraduationTimeline = () => {
     const totalSemesters = timelineData.timeline.length;
     
     return Math.round((completedSemesters / totalSemesters) * 100);
+  };
+
+  const getRelevantTerms = () => {
+    if (!timelineData) return [];
+    
+    // Get current date components
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1; // 1-12
+    
+    // Determine next term (not current, but NEXT upcoming term)
+    let nextTerm = 'Fall';
+    let termYear = currentYear;
+    
+    if (currentMonth >= 1 && currentMonth <= 5) {
+      // Currently Spring, next is Summer
+      nextTerm = 'Summer';
+      termYear = currentYear;
+    } else if (currentMonth >= 6 && currentMonth <= 8) {
+      // Currently Summer, next is Fall
+      nextTerm = 'Fall';
+      termYear = currentYear;
+    } else {
+      // Currently Fall, next is Spring (next year)
+      nextTerm = 'Spring';
+      termYear = currentYear + 1;
+    }
+    
+    // Calculate remaining terms needed
+    const futureTermsNeeded = timelineData.graduation_prediction.future_terms_needed || 3;
+    
+    // Generate next terms dynamically
+    const terms: string[] = [];
+    let year = termYear;
+    let term = nextTerm;
+    
+    for (let i = 0; i < Math.min(futureTermsNeeded + 2, 6); i++) {
+      const termStr = `${term} ${year}`;
+      // Avoid duplicates
+      if (!terms.includes(termStr)) {
+        terms.push(termStr);
+      }
+      
+      // Advance to next term
+      if (term === 'Spring') {
+        term = 'Summer';
+      } else if (term === 'Summer') {
+        term = 'Fall';
+      } else if (term === 'Fall') {
+        term = 'Spring';
+        year++;
+      }
+    }
+    
+    return terms;
+  };
+
+  const getSimulatedCompletedCourses = (targetTerm: string) => {
+    // Parse term to determine chronological order
+    const parseTermToTimestamp = (term: string): number => {
+      const [semester, yearStr] = term.split(' ');
+      const year = parseInt(yearStr);
+      const semesterOrder = { 'Spring': 1, 'Summer': 2, 'Fall': 3 };
+      return year * 10 + (semesterOrder[semester as keyof typeof semesterOrder] || 0);
+    };
+
+    const targetTimestamp = parseTermToTimestamp(targetTerm);
+    const simulatedCourses: string[] = [];
+    const simulatedPlaceholders: Record<string, number> = {};
+
+    // Collect courses from all earlier semesters
+    Object.entries(semesterPlans).forEach(([term, courses]) => {
+      const termTimestamp = parseTermToTimestamp(term);
+      if (termTimestamp < targetTimestamp) {
+        // Add course codes from earlier semesters
+        courses.forEach(course => {
+          const courseTitle = course.title.toLowerCase();
+          
+          // Check if it's a placeholder course
+          if (!course.code || course.code.trim() === '' || 
+              course.code.toUpperCase() === 'GEN ED' ||
+              courseTitle.includes('free elective') ||
+              courseTitle.includes('technical elective')) {
+            
+            // Count placeholder types
+            let placeholderType = '';
+            if (courseTitle.includes('free elective')) {
+              placeholderType = 'Free Elective';
+            } else if (courseTitle.includes('technical elective')) {
+              placeholderType = 'Technical Elective';
+            } else if (course.code.toUpperCase() === 'GEN ED') {
+              placeholderType = 'GEN ED';
+            }
+            
+            if (placeholderType) {
+              simulatedPlaceholders[placeholderType] = (simulatedPlaceholders[placeholderType] || 0) + 1;
+            }
+          } else {
+            // Regular course with code
+            simulatedCourses.push(course.code);
+          }
+        });
+      }
+    });
+
+    return { simulatedCourses, simulatedPlaceholders };
   };
 
   const getExpectedGraduation = () => {
@@ -553,18 +701,59 @@ const GraduationTimeline = () => {
           <Card className="mt-6 glass-card border-border/50">
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
-                <CardTitle className="text-lg font-display flex items-center gap-2">
-                  <Sparkles className="h-5 w-5 text-purple-500" />
-                  Smart Study Plan
-                </CardTitle>
-                <Button 
-                  onClick={generateSmartPlan} 
-                  disabled={loadingSmartPlan}
-                  size="sm"
-                  variant="secondary"
-                >
-                  {loadingSmartPlan ? "Generating..." : showSmartPlan ? "Regenerate" : "Generate Plan"}
-                </Button>
+                <div className="flex items-center gap-2">
+                  <CardTitle className="text-lg font-display flex items-center gap-2">
+                    <Sparkles className="h-5 w-5 text-purple-500" />
+                    Smart Study Plan
+                  </CardTitle>
+                  {Object.keys(semesterPlans).length > 0 && (
+                    <span className="text-xs px-2 py-1 rounded-full bg-purple-500/20 text-purple-400">
+                      {Object.keys(semesterPlans).length} semester{Object.keys(semesterPlans).length !== 1 ? 's' : ''} planned
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    className="px-3 py-1 text-sm border border-border rounded-md bg-background text-foreground"
+                    value={selectedTerm}
+                    onChange={(e) => handleTermChange(e.target.value)}
+                  >
+                    <option value="">
+                      {timelineData?.graduation_prediction.predicted_graduation || getRelevantTerms()[0] || "Next Term"}
+                    </option>
+                    {getRelevantTerms()
+                      .filter(term => term !== timelineData?.graduation_prediction.predicted_graduation)
+                      .map((term) => (
+                        <option key={term} value={term}>
+                          {term}
+                          {semesterPlans[term] ? ` ✓` : ''}
+                        </option>
+                      ))}
+                  </select>
+                  {Object.keys(semesterPlans).length > 0 && (
+                    <Button 
+                      onClick={() => {
+                        setSemesterPlans({});
+                        setRecommendedCourses([]);
+                        setShowSmartPlan(false);
+                        setSelectedTerm("");
+                      }}
+                      size="sm"
+                      variant="outline"
+                      className="text-xs"
+                    >
+                      Clear All
+                    </Button>
+                  )}
+                  <Button 
+                    onClick={generateSmartPlan} 
+                    disabled={loadingSmartPlan}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    {loadingSmartPlan ? "Generating..." : showSmartPlan ? "Regenerate" : "Generate Plan"}
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent>
@@ -588,14 +777,16 @@ const GraduationTimeline = () => {
                   <CheckCircle2 className="h-12 w-12 text-status-completed mx-auto mb-4" />
                   <p className="text-foreground font-semibold mb-2">You're All Set!</p>
                   <p className="text-muted-foreground">
-                    No additional courses are currently recommended. You're on track for graduation!
+                    {(selectedTerm || timelineData?.graduation_prediction.predicted_graduation || '').toLowerCase().includes('summer')
+                      ? "No summer courses needed! Summer is typically for internships, which you've already completed."
+                      : "No additional courses are currently recommended. You're on track for graduation!"}
                   </p>
                 </div>
               ) : (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between mb-3">
                     <p className="text-sm text-muted-foreground">
-                      Recommended for <span className="font-semibold text-foreground">{timelineData.graduation_prediction.predicted_graduation}</span>
+                      Recommended for <span className="font-semibold text-foreground">{selectedTerm || timelineData.graduation_prediction.predicted_graduation}</span>
                     </p>
                     <Button 
                       onClick={() => navigate('/dashboard/seat-availability')}

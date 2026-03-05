@@ -514,6 +514,45 @@ class SmartStudyPlanView(generics.GenericAPIView):
             elif course.get('status') == 'in_progress':
                 in_progress_courses.add(code)
         
+        # Add simulated completed courses (from earlier semester plans)
+        simulated_completed = request.data.get('simulated_completed_courses', [])
+        if simulated_completed and isinstance(simulated_completed, list):
+            for course_code in simulated_completed:
+                normalized_code = course_code.strip().upper().replace(' ', '')
+                completed_courses.add(normalized_code)
+        
+        # Get course mappings to check which placeholders have been fulfilled
+        course_mappings = transcript.course_mappings or {}
+        fulfilled_placeholders = set()
+        
+        # Build a reverse map: placeholder title/id -> mapped course code
+        # Also count how many of each placeholder type have been fulfilled
+        placeholder_counts = defaultdict(int)
+        
+        for placeholder_key, mapped_course_code in course_mappings.items():
+            # Normalize the mapped course code
+            normalized_mapped = mapped_course_code.strip().upper().replace(' ', '')
+            # Check if the mapped course is completed or in progress (including simulated)
+            if normalized_mapped in completed_courses or normalized_mapped in in_progress_courses:
+                fulfilled_placeholders.add(placeholder_key)
+                
+                # Count placeholder types (e.g., "Free Elective I" -> "Free Elective")
+                # Extract base name by removing trailing " I", " II", "-1", "-2", etc.
+                base_key = placeholder_key.split('-')[0]  # Remove "-1", "-2" suffixes
+                base_key = re.sub(r'\s+I+$', '', base_key)  # Remove " I", " II" suffixes
+                placeholder_counts[base_key] += 1
+        
+        # Also count simulated placeholder courses from earlier semesters
+        # If "Free Elective I" or similar courses were recommended in earlier semesters,
+        # we need to account for them here
+        simulated_placeholders = request.data.get('simulated_placeholders', {})
+        if simulated_placeholders and isinstance(simulated_placeholders, dict):
+            for placeholder_type, count in simulated_placeholders.items():
+                placeholder_counts[placeholder_type] += count
+        
+        # Track how many of each placeholder type we've seen while iterating
+        encountered_placeholders = defaultdict(int)
+        
         # Get user's program to determine remaining requirements
         program_name = user.program.name if user.program else ''
         
@@ -524,14 +563,76 @@ class SmartStudyPlanView(generics.GenericAPIView):
         recommended_courses = []
         
         for course in all_courses:
-            course_code = course.code.strip().upper().replace(' ', '')
+            course_code_original = course.code.strip()  # Keep original with spaces for OR detection
+            course_code = course_code_original.upper().replace(' ', '')
+            course_title = course.title.strip()
             
-            # Skip if already completed or in progress
-            if course_code in completed_courses or course_code in in_progress_courses:
+            # Handle OR courses BEFORE normalization (e.g., "ARAB 101 OR ARAB 110")
+            if ' OR ' in course_code_original.upper() or ' or ' in course_code_original.lower():
+                # Split by OR and check if any option is completed/in-progress
+                or_options = [
+                    opt.strip().upper().replace(' ', '') 
+                    for opt in course_code_original.upper().split(' OR ')
+                ]
+                if any(opt in completed_courses or opt in in_progress_courses for opt in or_options):
+                    continue  # Skip if any OR option is satisfied
+            
+            # Skip if course code is empty/blank (placeholder course) and check if it's been fulfilled
+            if not course_code or course_code == '':
+                # This is a placeholder course (Free Elective, Technical Elective, etc.)
+                # Extract base name for counting
+                base_title = re.sub(r'\s+I+$', '', course_title)  # Remove " I", " II" suffixes
+                
+                # Increment counter for this placeholder type
+                encountered_placeholders[base_title] += 1
+                
+                # Check if we've already fulfilled enough of this placeholder type
+                fulfilled_count = placeholder_counts.get(base_title, 0)
+                if encountered_placeholders[base_title] <= fulfilled_count:
+                    continue  # Skip this placeholder, enough have been fulfilled
+            
+            # Handle "GEN ED" courses (they have code "GEN ED" but different titles)
+            # The mapping key is usually "GEN ED", "GEN ED-1", etc.
+            elif course_code == 'GENED':
+                # Increment counter for GEN ED placeholders
+                encountered_placeholders['GEN ED'] += 1
+                
+                # Count how many GEN ED mappings have been fulfilled
+                fulfilled_gen_ed_count = placeholder_counts.get('GEN ED', 0)
+                
+                # Skip if we've already fulfilled enough GEN ED courses
+                if encountered_placeholders['GEN ED'] <= fulfilled_gen_ed_count:
+                    continue  # Skip this GEN ED, enough have been fulfilled
+            
+            # Skip if already completed or in progress (normal courses)
+            if course_code and (course_code in completed_courses or course_code in in_progress_courses):
                 continue
             
-            # Check prerequisites
-            prerequisites_met = self._check_prerequisites(course, completed_courses, in_progress_courses)
+            # Special handling for internship courses
+            if course_code in ['CSCI390', 'CSCI391']:
+                # CSCI 390: Requires 60 credits completed (after 2nd year)
+                if course_code == 'CSCI390':
+                    completed_credits = sum(
+                        float(c.get('credits', 0)) 
+                        for c in courses 
+                        if c.get('status') == 'completed'
+                    )
+                    if completed_credits < 60:
+                        continue  # Skip CSCI 390 if less than 60 credits
+                
+                # CSCI 391: Requires CSCI 390 to be completed (after 3rd year)
+                elif course_code == 'CSCI391':
+                    if 'CSCI390' not in completed_courses:
+                        continue  # Skip CSCI 391 if CSCI 390 not completed
+            
+            # Check prerequisites (pass total credits for credit-hour requirements)
+            # Calculate total completed credits from transcript
+            total_completed_credits = sum(
+                float(c.get('credits', 0)) 
+                for c in courses 
+                if c.get('status') == 'completed'
+            )
+            prerequisites_met = self._check_prerequisites(course, completed_courses, in_progress_courses, total_completed_credits)
             
             if prerequisites_met:
                 # Get prerequisites from JSON field
@@ -549,20 +650,37 @@ class SmartStudyPlanView(generics.GenericAPIView):
                     'title': course.title,
                     'credits': float(course.credits),
                     'prerequisites': prereq_list,
-                    'corequisites': coreq_list
+                    'corequisites': coreq_list,
+                    'year': course.year,  # Y1, Y2, Y3, Y4
+                    'semester': course.semester,  # S1, S2, S3 (Summer)
+                    'course_obj': course  # Keep reference for dependency calculation
                 })
         
-        # Sort by typical sequence (lower level courses first)
-        recommended_courses.sort(key=lambda x: x['code'])
+        # Determine if the selected term is Summer
+        is_summer = 'summer' in selected_term.lower()
+        
+        # Apply smart prioritization
+        prioritized_courses = self._prioritize_courses(
+            recommended_courses, 
+            completed_courses, 
+            in_progress_courses,
+            all_courses,
+            is_summer=is_summer,
+            credit_limit=18
+        )
+        
+        # Remove course_obj from response (used only for sorting)
+        for course in prioritized_courses:
+            course.pop('course_obj', None)
         
         return Response({
             'term': selected_term,
-            'recommended_courses': recommended_courses[:10],  # Limit to top 10
+            'recommended_courses': prioritized_courses,
             'completed_count': len(completed_courses),
             'in_progress_count': len(in_progress_courses)
         })
     
-    def _check_prerequisites(self, course, completed_courses, in_progress_courses):
+    def _check_prerequisites(self, course, completed_courses, in_progress_courses, total_completed_credits=0):
         """Check if all prerequisites for a course are met."""
         prerequisites = course.prerequisites.all()
         
@@ -584,12 +702,27 @@ class SmartStudyPlanView(generics.GenericAPIView):
                     # At least one group must be satisfied
                     group_satisfied = False
                     for group in prereq_logic:
-                        # All courses in this group must be completed
-                        all_in_group_met = all(
-                            course_code.strip().upper().replace(' ', '') in completed_courses
-                            for course_code in group if isinstance(course_code, str)
-                        )
-                        if all_in_group_met:
+                        # Check if this is a credit-hour requirement
+                        group_credit_req_met = True
+                        
+                        # All items in this group must be satisfied
+                        for item in group:
+                            if isinstance(item, str):
+                                # Check for credit-hour requirement pattern: "Completion of X Credit Hours"
+                                credit_match = re.search(r'completion of (\d+) credit hours', item.lower())
+                                if credit_match:
+                                    required_credits = int(credit_match.group(1))
+                                    if total_completed_credits < required_credits:
+                                        group_credit_req_met = False
+                                        break
+                                else:
+                                    # Regular course code
+                                    normalized_code = item.strip().upper().replace(' ', '')
+                                    if normalized_code not in completed_courses:
+                                        group_credit_req_met = False
+                                        break
+                        
+                        if group_credit_req_met:
                             group_satisfied = True
                             break
                     
@@ -599,11 +732,226 @@ class SmartStudyPlanView(generics.GenericAPIView):
                     # Simple list: ["CSCI 112", "MATH 114"] - all required
                     for prereq_code in prereq_logic:
                         if isinstance(prereq_code, str):
-                            normalized_code = prereq_code.strip().upper().replace(' ', '')
-                            if normalized_code not in completed_courses:
-                                return False
+                            # Check for credit-hour requirement
+                            credit_match = re.search(r'completion of (\d+) credit hours', prereq_code.lower())
+                            if credit_match:
+                                required_credits = int(credit_match.group(1))
+                                if total_completed_credits < required_credits:
+                                    return False
+                            else:
+                                # Regular course code
+                                normalized_code = prereq_code.strip().upper().replace(' ', '')
+                                if normalized_code not in completed_courses:
+                                    return False
         
         return True
+    
+    def _prioritize_courses(self, recommended_courses, completed_courses, in_progress_courses, all_courses, is_summer=False, credit_limit=18):
+        """
+        Intelligently prioritize recommended courses based on:
+        - Semester/Year from schedule (earlier semesters first)
+        - Summer: prioritize internships
+        - Number of downstream courses each course unlocks
+        - Credit limit (default 18 credits per semester)
+        """
+        from datetime import datetime
+        
+        # Special logic for summer semester
+        if is_summer:
+            # Filter out placeholder courses (Free Elective, Technical Elective, GEN ED)
+            # Summer should only include specific courses like internships
+            internship_courses = []
+            other_specific_courses = []
+            
+            for course in recommended_courses:
+                course_code = course['code'].strip().upper().replace(' ', '')
+                course_title = course['title'].lower()
+                
+                # Skip placeholder courses (empty code, GEN ED, electives)
+                is_placeholder = (
+                    not course_code or 
+                    course_code == '' or 
+                    course_code == 'GENED' or
+                    'free elective' in course_title or
+                    'technical elective' in course_title
+                )
+                
+                if is_placeholder:
+                    continue  # Skip placeholders for summer
+                
+                # Categorize internships vs other courses
+                if 'CSCI390' in course_code or 'CSCI391' in course_code or 'internship' in course_title:
+                    internship_courses.append(course)
+                else:
+                    other_specific_courses.append(course)
+            
+            # For summer, prioritize internships
+            prioritized = internship_courses + other_specific_courses
+            
+            # If no courses are available for summer, return empty list
+            if not prioritized:
+                return []
+            
+            # Apply summer credit limit (typically 6-9 credits)
+            summer_credit_limit = 9
+            total_credits = 0
+            summer_plan = []
+            
+            for course in prioritized:
+                if total_credits + course['credits'] <= summer_credit_limit:
+                    summer_plan.append(course)
+                    total_credits += course['credits']
+            
+            return summer_plan
+        
+        # For Fall/Spring semesters: apply sophisticated prioritization
+        
+        # Step 1: Calculate priority score for each course
+        for course in recommended_courses:
+            score = 0
+            
+            # Factor 1: Year/Semester from schedule (earlier = higher priority)
+            year_map = {'Y1': 400, 'Y2': 300, 'Y3': 200, 'Y4': 100}
+            semester_map = {'S1': 30, 'S2': 20, 'S3': 10}  # S3 = Summer (lowest priority)
+            
+            year = course.get('year', '')
+            semester = course.get('semester', '')
+            
+            score += year_map.get(year, 0)
+            score += semester_map.get(semester, 0)
+            
+            # Factor 2: Course level (extract from code, e.g., CSCI 112 = 100-level = 10 points)
+            course_code = course['code'].strip()
+            level_match = re.search(r'(\d{3})', course_code)
+            if level_match:
+                level = int(level_match.group(1))
+                # Lower level courses = higher priority
+                if level < 200:
+                    score += 50
+                elif level < 300:
+                    score += 40
+                elif level < 400:
+                    score += 30
+                else:
+                    score += 20
+            
+            # Factor 3: Count how many courses this unlocks (prerequisite chain length)
+            unlocked_count = self._count_unlocked_courses(
+                course['course_obj'], 
+                all_courses, 
+                completed_courses, 
+                in_progress_courses
+            )
+            score += unlocked_count * 5  # Each unlocked course adds 5 points
+            
+            course['priority_score'] = score
+        
+        # Step 2: Sort by priority score (highest first)
+        recommended_courses.sort(key=lambda x: x.get('priority_score', 0), reverse=True)
+        
+        # Step 3: Apply credit limit intelligently with corequisite handling
+        total_credits = 0
+        final_plan = []
+        included_codes = set()  # Track courses already included
+        
+        for course in recommended_courses:
+            course_code = course['code'].strip().upper().replace(' ', '')
+            credits = course['credits']
+            
+            # Skip if already included
+            if course_code in included_codes:
+                continue
+            
+            # Check if this course has corequisites
+            corequisites = course.get('corequisites', [])
+            
+            if corequisites:
+                # Find corequisite courses that need to be included
+                coreq_courses = []
+                coreq_credits = 0
+                
+                for coreq_code in corequisites:
+                    # Normalize corequisite code
+                    coreq_normalized = coreq_code.strip().upper().replace(' ', '')
+                    
+                    # Skip if corequisite is already completed or in progress
+                    if coreq_normalized in completed_courses or coreq_normalized in in_progress_courses:
+                        continue
+                    
+                    # Skip if corequisite is already included in plan
+                    if coreq_normalized in included_codes:
+                        continue
+                    
+                    # Find the corequisite course in recommended_courses
+                    coreq_course = next(
+                        (c for c in recommended_courses if c['code'].strip().upper().replace(' ', '') == coreq_normalized),
+                        None
+                    )
+                    
+                    if coreq_course:
+                        coreq_courses.append(coreq_course)
+                        coreq_credits += coreq_course['credits']
+                
+                # Calculate total credits needed (course + all corequisites)
+                total_needed = credits + coreq_credits
+                
+                # Check if course + corequisites fit within credit limit
+                if total_credits + total_needed <= credit_limit:
+                    # Add main course
+                    final_plan.append(course)
+                    included_codes.add(course_code)
+                    total_credits += credits
+                    
+                    # Add all corequisites
+                    for coreq_course in coreq_courses:
+                        final_plan.append(coreq_course)
+                        coreq_code_norm = coreq_course['code'].strip().upper().replace(' ', '')
+                        included_codes.add(coreq_code_norm)
+                        total_credits += coreq_course['credits']
+                # else: skip this course entirely if corequisites don't fit
+            else:
+                # No corequisites, simple credit check
+                if total_credits + credits <= credit_limit:
+                    final_plan.append(course)
+                    included_codes.add(course_code)
+                    total_credits += credits
+                elif len(final_plan) == 0:
+                    # If it's the first course and exceeds limit, still include it
+                    final_plan.append(course)
+                    included_codes.add(course_code)
+                    total_credits += credits
+        
+        return final_plan
+    
+    def _count_unlocked_courses(self, course, all_courses, completed_courses, in_progress_courses):
+        """
+        Count how many courses would become available if this course is completed.
+        This helps prioritize courses that unlock more future courses.
+        """
+        unlocked_count = 0
+        course_code = course.code.strip().upper().replace(' ', '')
+        
+        # Simulate completing this course
+        simulated_completed = completed_courses | {course_code}
+        
+        for other_course in all_courses:
+            other_code = other_course.code.strip().upper().replace(' ', '')
+            
+            # Skip if already completed, in progress, or the same course
+            if other_code in completed_courses or other_code in in_progress_courses or other_code == course_code:
+                continue
+            
+            # Check if prerequisites would be met with this course completed
+            # Note: For dependency calculation, pass 0 for credits since we're only checking course-to-course unlocking
+            # Credit-hour requirements are checked in the main recommendation logic
+            prereqs_met_now = self._check_prerequisites(other_course, completed_courses, in_progress_courses, 0)
+            prereqs_met_after = self._check_prerequisites(other_course, simulated_completed, in_progress_courses, 0)
+            
+            # If prerequisites are not met now but would be met after, this course unlocks it
+            if not prereqs_met_now and prereqs_met_after:
+                unlocked_count += 1
+        
+        return unlocked_count
 
 
 class DegreeProgressView(generics.RetrieveAPIView):
