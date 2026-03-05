@@ -47,6 +47,7 @@ import {
   Info,
   Lock,
   Unlock,
+  UserCheck,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -422,7 +423,7 @@ const AdvisorDashboard = () => {
 
   const todayStr = new Date().toISOString().split("T")[0];
   const pendingCount = appointments.filter((a) =>
-    ["pending", "reschedule_pending"].includes(a.status)
+    ["pending", "reschedule_pending"].includes(a.status) && a.date >= todayStr
   ).length;
   const todayCount = appointments.filter(
     (a) => a.date === todayStr && a.status === "confirmed"
@@ -431,17 +432,23 @@ const AdvisorDashboard = () => {
     (a) => a.status === "pending_attendance"
   ).length;
 
-  // Requests tab: always scoped to pending / reschedule_pending only
+  // Requests tab: always scoped to pending / reschedule_pending only, and not past their date
   const pendingRequests = appointments.filter((a) =>
-    ["pending", "reschedule_pending"].includes(a.status)
+    ["pending", "reschedule_pending"].includes(a.status) && a.date >= todayStr
   );
   const filteredRequests = filterStatus && filterStatus !== "all"
     ? pendingRequests.filter((a) => a.status === filterStatus)
     : pendingRequests;
 
+  const isPastTime = (apt: Appointment) => new Date() >= new Date(`${apt.date}T${apt.time}`);
+
   const upcomingConfirmed = appointments
-    .filter((a) => a.status === "confirmed" && a.date >= todayStr)
+    .filter((a) => a.status === "confirmed" && !isPastTime(a))
     .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
+
+  const attendanceRequired = appointments
+    .filter((a) => a.status === "confirmed" && isPastTime(a))
+    .sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
 
   const completedWithNotes = appointments.filter((a) => a.status === "completed");
   const filteredNotes = completedWithNotes
@@ -454,8 +461,6 @@ const AdvisorDashboard = () => {
     .sort((a, b) =>
       notesSortAsc ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)
     );
-
-  const isPastTime = (apt: Appointment) => new Date() >= new Date(`${apt.date}T${apt.time}`);
 
   const calDays = eachDayOfInterval({
     start: startOfMonth(calMonth),
@@ -942,9 +947,9 @@ const AdvisorDashboard = () => {
       {/* Stats bar */}
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
         {[
-          { label: "Pending Requests",      value: pendingCount,          icon: AlertCircle,  color: "text-orange-500" },
-          { label: "Today's Appointments",  value: todayCount,            icon: CalendarIcon, color: "text-green-500"  },
-          { label: "Pending Attendance",    value: pendingAttendanceCount, icon: Clock,        color: "text-purple-500" },
+          { label: "Pending Requests",      value: pendingCount,             icon: AlertCircle,  color: "text-orange-500" },
+          { label: "Today's Appointments",  value: todayCount,               icon: CalendarIcon, color: "text-green-500"  },
+          { label: "Pending Attendance",    value: attendanceRequired.length, icon: Clock,        color: "text-purple-500" },
         ].map(({ label, value, icon: Icon, color }) => (
           <Card key={label}>
             <CardContent className="p-4 flex items-center gap-3">
@@ -967,6 +972,9 @@ const AdvisorDashboard = () => {
             Requests {pendingCount > 0 && <span className="ml-1 bg-orange-500 text-white text-xs rounded-full px-1.5">{pendingCount}</span>}
           </TabsTrigger>
           <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
+          <TabsTrigger value="attendance">
+            Attendance {attendanceRequired.length > 0 && <span className="ml-1 bg-blue-500 text-white text-xs rounded-full px-1.5">{attendanceRequired.length}</span>}
+          </TabsTrigger>
           <TabsTrigger value="book">Book Student</TabsTrigger>
           <TabsTrigger value="calendar">Calendar</TabsTrigger>
           <TabsTrigger value="schedule">Schedule</TabsTrigger>
@@ -1100,6 +1108,102 @@ const AdvisorDashboard = () => {
                           >
                             <X className="w-3.5 h-3.5" />
                             Cancel
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ████████████████████ ATTENDANCE ████████████████████ */}
+        <TabsContent value="attendance" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <UserCheck className="w-5 h-5" />
+                Attendance
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {attendanceRequired.length === 0 ? (
+                <p className="text-muted-foreground text-sm">No appointments awaiting attendance.</p>
+              ) : (
+                <div className="space-y-3">
+                  {attendanceRequired.map((apt) => (
+                    <Card key={apt.id} className="border-l-4 border-l-blue-500">
+                      <CardContent className="p-4 space-y-3">
+                        <div className="flex items-start justify-between flex-wrap gap-3">
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-2">
+                              <User className="w-4 h-4 text-muted-foreground" />
+                              <span className="font-semibold text-sm">{apt.student_name}</span>
+                              {getStatusBadge(apt.status)}
+                            </div>
+                            <p className="text-xs text-muted-foreground ml-6">{apt.student_email}</p>
+                            {apt.student_id_number && (
+                              <p className="text-xs text-muted-foreground ml-6">ID: {apt.student_id_number}</p>
+                            )}
+                          </div>
+                        </div>
+
+                        <Separator />
+
+                        <div className="grid sm:grid-cols-2 gap-3 text-sm">
+                          <div className="space-y-1.5">
+                            <div className="flex items-center gap-2 text-muted-foreground">
+                              <CalendarIcon className="w-3.5 h-3.5" />
+                              {format(parseISO(apt.date), "EEEE, MMM dd, yyyy")}
+                            </div>
+                            <div className="flex items-center gap-2 text-muted-foreground">
+                              <Clock className="w-3.5 h-3.5" />
+                              {fmtTime(apt.time)} · {apt.duration} min
+                            </div>
+                            <div className="flex items-center gap-2 text-muted-foreground">
+                              <MapPin className="w-3.5 h-3.5" />
+                              {apt.location}
+                            </div>
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium text-muted-foreground mb-0.5">Reason</p>
+                            <p className="text-sm">{apt.reason}</p>
+                          </div>
+                        </div>
+
+                        <Separator />
+
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            className="gap-1"
+                            onClick={() => {
+                              setSelectedAppointment(apt);
+                              setAttendanceStatus("completed");
+                              setMeetingNotes("");
+                              setNotesFile(null);
+                              setShowAttendanceDialog(true);
+                            }}
+                          >
+                            <CheckCircle className="w-3.5 h-3.5" />
+                            Mark Present
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="gap-1 border-red-400 text-red-600 hover:bg-red-50"
+                            onClick={() => {
+                              setSelectedAppointment(apt);
+                              setAttendanceStatus("absent");
+                              setMeetingNotes("");
+                              setNotesFile(null);
+                              setShowAttendanceDialog(true);
+                            }}
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            Mark Absent
                           </Button>
                         </div>
                       </CardContent>

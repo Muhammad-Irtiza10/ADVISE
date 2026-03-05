@@ -121,8 +121,8 @@ const STATUS_CONFIG: Record<string, { color: string; label: string; bg: string }
   pending_attendance:  { color: "text-purple-800", label: "PENDING ATTENDANCE",  bg: "bg-purple-100 border-purple-300" },
   completed:           { color: "text-blue-800",   label: "COMPLETED",           bg: "bg-blue-100 border-blue-300" },
   cancelled:           { color: "text-red-800",    label: "CANCELLED",           bg: "bg-red-100 border-red-300" },
-  absent:              { color: "text-red-800",    label: "ABSENT",              bg: "bg-red-100 border-red-300" },
-  no_show:             { color: "text-red-800",    label: "NO SHOW",             bg: "bg-red-100 border-red-300" },
+  absent:              { color: "text-rose-900",   label: "ABSENT",              bg: "bg-rose-100 border-rose-400" },
+  no_show:             { color: "text-rose-900",   label: "NO SHOW",             bg: "bg-rose-100 border-rose-400" },
   rejected:            { color: "text-red-800",    label: "REJECTED",            bg: "bg-red-100 border-red-300" },
 };
 
@@ -133,9 +133,9 @@ const CAL_COLOR: Record<string, string> = {
   completed:          "bg-blue-500",
   pending_attendance: "bg-purple-500",
   cancelled:          "bg-red-400",
-  absent:             "bg-red-400",
-  no_show:            "bg-red-400",
   rejected:           "bg-red-400",
+  absent:             "bg-rose-700",
+  no_show:            "bg-rose-700",
 };
 
 // =================== COMPONENT ===================
@@ -745,8 +745,12 @@ const AdvisorBooking = () => {
 
   // =================== COMPUTED VALUES ===================
 
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
   const upcomingAppointments = appointments
     .filter((a) => ["pending", "confirmed", "reschedule_pending"].includes(a.status))
+    .filter((a) => new Date(a.date) >= today)
     .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
 
   const filteredPastAppointments = appointments
@@ -768,6 +772,12 @@ const AdvisorBooking = () => {
 
   const getAppointmentsForDay = (date: Date) =>
     appointments.filter((a) => isSameDay(parseISO(a.date), date));
+
+  const getCalColor = (apt: { status: string; date: string; time: string }) => {
+    if (apt.status === "confirmed" && new Date() >= new Date(`${apt.date}T${apt.time}`))
+      return "bg-purple-500";
+    return CAL_COLOR[apt.status] || "bg-gray-400";
+  };
 
   // =================== JSX ===================
 
@@ -835,7 +845,7 @@ const AdvisorBooking = () => {
           <TabsTrigger value="appointments">My Appointments</TabsTrigger>
           <TabsTrigger value="calendar">Calendar View</TabsTrigger>
           <TabsTrigger value="schedule">My Schedule</TabsTrigger>
-          <TabsTrigger value="past">Past &amp; Feedback</TabsTrigger>
+          <TabsTrigger value="past">Notes &amp; Feedback</TabsTrigger>
         </TabsList>
 
         {/* ══════════════════════════════════════════════════════════════
@@ -844,21 +854,10 @@ const AdvisorBooking = () => {
         <TabsContent value="book" className="mt-6">
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle className="flex items-center gap-2">
-                  <CalendarIcon className="w-5 h-5" />
-                  Book New Appointment
-                </CardTitle>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowScheduleUploadDialog(true)}
-                  className="gap-2"
-                >
-                  <Upload className="w-4 h-4" />
-                  Upload Schedule
-                </Button>
-              </div>
+              <CardTitle className="flex items-center gap-2">
+                <CalendarIcon className="w-5 h-5" />
+                Book New Appointment
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
               {!assignedAdvisor ? (
@@ -1222,8 +1221,10 @@ const AdvisorBooking = () => {
                 {[
                   { label: "Pending / Reschedule Pending", dot: "bg-orange-400" },
                   { label: "Confirmed", dot: "bg-green-500" },
+                  { label: "Pending Attendance", dot: "bg-purple-500" },
                   { label: "Completed", dot: "bg-blue-500" },
-                  { label: "Cancelled / Absent", dot: "bg-red-400" },
+                  { label: "Cancelled / Rejected", dot: "bg-red-400" },
+                  { label: "Absent / No Show", dot: "bg-rose-700" },
                   { label: "Public Holiday", dot: "bg-red-200 border border-red-400" },
                 ].map((l) => (
                   <div key={l.label} className="flex items-center gap-1.5">
@@ -1283,7 +1284,7 @@ const AdvisorBooking = () => {
                         {dayApts.map((apt) => (
                           <div
                             key={apt.id}
-                            className={`${CAL_COLOR[apt.status] || "bg-gray-400"} text-white rounded px-1 truncate cursor-pointer hover:opacity-80 transition-opacity`}
+                            className={`${getCalColor(apt)} text-white rounded px-1 truncate cursor-pointer hover:opacity-80 transition-opacity`}
                             title={`${fmtTime(apt.time)} — ${apt.advisor_name} (${apt.status})`}
                             onClick={() => {
                               setSelectedAppointment(apt);

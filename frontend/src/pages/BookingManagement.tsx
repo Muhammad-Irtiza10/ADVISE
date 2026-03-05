@@ -127,8 +127,9 @@ const BookingManagement = () => {
         const data = await response.json();
         
         // Separate appointments by status
+        const todayDate = new Date().toISOString().split('T')[0];
         const pending = data.filter((apt: Appointment) => 
-          apt.status === 'pending' || apt.status === 'reschedule_pending'
+          (apt.status === 'pending' || apt.status === 'reschedule_pending') && apt.date >= todayDate
         );
         const confirmed = data.filter((apt: Appointment) => 
           apt.status === 'confirmed'
