@@ -116,7 +116,7 @@ export default function SeatAvailability() {
           const data = await response.json();
           console.log("[WATCHLIST] Response received:", data);
           console.log("[WATCHLIST] Number of items:", data.length);
-          const watchedKeys = new Set(data.map((item: any) => item.section_key));
+          const watchedKeys = new Set<string>(data.map((item: any) => item.section_key as string));
           console.log("[WATCHLIST] Watchlist keys:", Array.from(watchedKeys));
           setWatchlist(watchedKeys);
         } else {
