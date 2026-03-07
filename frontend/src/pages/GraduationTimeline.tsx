@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
+import { useScheduleState } from "@/contexts/ScheduleContext";
 
 const API_BASE_URL = "http://localhost:8000/api";
 
@@ -90,10 +91,10 @@ const GraduationTimeline = () => {
   const [loadingSmartPlan, setLoadingSmartPlan] = useState(false);
   const [showSmartPlan, setShowSmartPlan] = useState(false);
   const [degreeProgress, setDegreeProgress] = useState<DegreeProgressCategory[]>([]);
-  const [selectedTerm, setSelectedTerm] = useState<string>("");
-  const [semesterPlans, setSemesterPlans] = useState<Record<string, RecommendedCourse[]>>({});
+  const [currentSemester, setCurrentSemester] = useState<string>(""); // Store current semester from API
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { setCourseSelections } = useScheduleState();
 
   useEffect(() => {
     fetchTimelineData();
@@ -159,20 +160,6 @@ const GraduationTimeline = () => {
     setExpandedSemester(expandedSemester === semesterKey ? null : semesterKey);
   };
 
-  const handleTermChange = (term: string) => {
-    setSelectedTerm(term);
-    
-    // If we already have a plan for this term, show it
-    if (semesterPlans[term]) {
-      setRecommendedCourses(semesterPlans[term]);
-      setShowSmartPlan(true);
-    } else {
-      // Reset display if no plan exists yet
-      setShowSmartPlan(false);
-      setRecommendedCourses([]);
-    }
-  };
-
   const generateSmartPlan = async () => {
     setLoadingSmartPlan(true);
     
@@ -188,12 +175,6 @@ const GraduationTimeline = () => {
         return;
       }
 
-      // Use selected term or predicted graduation term
-      const predictedTerm = selectedTerm || timelineData?.graduation_prediction.predicted_graduation || "Spring 2026";
-      
-      // Get simulated completed courses from earlier semesters
-      const { simulatedCourses, simulatedPlaceholders } = getSimulatedCompletedCourses(predictedTerm);
-      
       // Build query params for advisor
       const userType = localStorage.getItem("user_type");
       const currentStudentId = localStorage.getItem("current_student_id");
@@ -201,13 +182,10 @@ const GraduationTimeline = () => {
         ? `?student_id=${currentStudentId}` 
         : '';
 
+      // Call API (no term parameter needed - backend auto-determines current semester)
       const response = await axios.post(
         `${API_BASE_URL}/graduation/smart-study-plan/${queryParams}`,
-        { 
-          term: predictedTerm,
-          simulated_completed_courses: simulatedCourses,
-          simulated_placeholders: simulatedPlaceholders
-        },
+        {},  // Empty body - backend determines current semester automatically
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -215,44 +193,34 @@ const GraduationTimeline = () => {
         }
       );
 
-      const { recommended_courses } = response.data;
+      const { recommended_courses, term, availability_checked } = response.data;
+
+      // Store current semester from API
+      setCurrentSemester(term || "Current Semester");
 
       if (!recommended_courses || recommended_courses.length === 0) {
-        const isSummer = predictedTerm.toLowerCase().includes('summer');
-        const message = isSummer 
-          ? "No summer courses needed! Summer is typically for internships, which you've already completed."
-          : "You're all set! No additional courses needed or all prerequisites are not yet met.";
+        const message = "You're all set! No additional courses needed for this semester, or all prerequisites are not yet met.";
         
         toast({
           title: "No Recommendations",
           description: message,
         });
         setRecommendedCourses([]);
-        
-        // Store empty plan for this semester
-        setSemesterPlans(prev => ({
-          ...prev,
-          [predictedTerm]: []
-        }));
-        
         setShowSmartPlan(true);
         setLoadingSmartPlan(false);
         return;
       }
 
       setRecommendedCourses(recommended_courses);
-      
-      // Store plan for this semester
-      setSemesterPlans(prev => ({
-        ...prev,
-        [predictedTerm]: recommended_courses
-      }));
-      
       setShowSmartPlan(true);
+      
+      const availabilityNote = availability_checked 
+        ? " (filtered by seat availability)" 
+        : "";
       
       toast({
         title: "✨ Smart Plan Generated",
-        description: `Found ${recommended_courses.length} recommended course${recommended_courses.length !== 1 ? 's' : ''} for ${predictedTerm}.`,
+        description: `Found ${recommended_courses.length} recommended course${recommended_courses.length !== 1 ? 's' : ''} for ${term}${availabilityNote}.`,
       });
 
       setLoadingSmartPlan(false);
@@ -276,110 +244,52 @@ const GraduationTimeline = () => {
     return Math.round((completedSemesters / totalSemesters) * 100);
   };
 
-  const getRelevantTerms = () => {
-    if (!timelineData) return [];
-    
-    // Get current date components
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonth = now.getMonth() + 1; // 1-12
-    
-    // Determine next term (not current, but NEXT upcoming term)
-    let nextTerm = 'Fall';
-    let termYear = currentYear;
-    
-    if (currentMonth >= 1 && currentMonth <= 5) {
-      // Currently Spring, next is Summer
-      nextTerm = 'Summer';
-      termYear = currentYear;
-    } else if (currentMonth >= 6 && currentMonth <= 8) {
-      // Currently Summer, next is Fall
-      nextTerm = 'Fall';
-      termYear = currentYear;
-    } else {
-      // Currently Fall, next is Spring (next year)
-      nextTerm = 'Spring';
-      termYear = currentYear + 1;
+  const transferToSeatAvailability = () => {
+    if (recommendedCourses.length === 0) {
+      toast({
+        title: "No Courses to Transfer",
+        description: "Generate a plan first to see recommended courses.",
+        variant: "destructive",
+      });
+      return;
     }
+
+    // Create course selections object from recommended courses
+    const newSelections: Record<string, { instructor: null; day_pattern: null }> = {};
     
-    // Calculate remaining terms needed
-    const futureTermsNeeded = timelineData.graduation_prediction.future_terms_needed || 3;
-    
-    // Generate next terms dynamically
-    const terms: string[] = [];
-    let year = termYear;
-    let term = nextTerm;
-    
-    for (let i = 0; i < Math.min(futureTermsNeeded + 2, 6); i++) {
-      const termStr = `${term} ${year}`;
-      // Avoid duplicates
-      if (!terms.includes(termStr)) {
-        terms.push(termStr);
+    recommendedCourses.forEach((course) => {
+      // Handle OR courses: extract the first option
+      let courseCode = course.code.trim();
+      
+      // If it's an OR course like "PHIL 100 OR ENGL 200", take the first option
+      if (courseCode.includes(' OR ')) {
+        courseCode = courseCode.split(' OR ')[0].trim();
       }
       
-      // Advance to next term
-      if (term === 'Spring') {
-        term = 'Summer';
-      } else if (term === 'Summer') {
-        term = 'Fall';
-      } else if (term === 'Fall') {
-        term = 'Spring';
-        year++;
+      // Skip placeholder courses (no code or generic codes)
+      if (!courseCode || courseCode === '' || courseCode.toUpperCase() === 'GEN ED') {
+        return;
       }
-    }
-    
-    return terms;
-  };
-
-  const getSimulatedCompletedCourses = (targetTerm: string) => {
-    // Parse term to determine chronological order
-    const parseTermToTimestamp = (term: string): number => {
-      const [semester, yearStr] = term.split(' ');
-      const year = parseInt(yearStr);
-      const semesterOrder = { 'Spring': 1, 'Summer': 2, 'Fall': 3 };
-      return year * 10 + (semesterOrder[semester as keyof typeof semesterOrder] || 0);
-    };
-
-    const targetTimestamp = parseTermToTimestamp(targetTerm);
-    const simulatedCourses: string[] = [];
-    const simulatedPlaceholders: Record<string, number> = {};
-
-    // Collect courses from all earlier semesters
-    Object.entries(semesterPlans).forEach(([term, courses]) => {
-      const termTimestamp = parseTermToTimestamp(term);
-      if (termTimestamp < targetTimestamp) {
-        // Add course codes from earlier semesters
-        courses.forEach(course => {
-          const courseTitle = course.title.toLowerCase();
-          
-          // Check if it's a placeholder course
-          if (!course.code || course.code.trim() === '' || 
-              course.code.toUpperCase() === 'GEN ED' ||
-              courseTitle.includes('free elective') ||
-              courseTitle.includes('technical elective')) {
-            
-            // Count placeholder types
-            let placeholderType = '';
-            if (courseTitle.includes('free elective')) {
-              placeholderType = 'Free Elective';
-            } else if (courseTitle.includes('technical elective')) {
-              placeholderType = 'Technical Elective';
-            } else if (course.code.toUpperCase() === 'GEN ED') {
-              placeholderType = 'GEN ED';
-            }
-            
-            if (placeholderType) {
-              simulatedPlaceholders[placeholderType] = (simulatedPlaceholders[placeholderType] || 0) + 1;
-            }
-          } else {
-            // Regular course with code
-            simulatedCourses.push(course.code);
-          }
-        });
-      }
+      
+      // Add to selections with no preferences (user will choose later)
+      newSelections[courseCode] = {
+        instructor: null,
+        day_pattern: null,
+      };
     });
 
-    return { simulatedCourses, simulatedPlaceholders };
+    // Update the schedule state with new selections
+    setCourseSelections(newSelections);
+
+    // Show success message
+    const courseCount = Object.keys(newSelections).length;
+    toast({
+      title: "Courses Added to Preferences",
+      description: `${courseCount} course${courseCount !== 1 ? 's' : ''} added to seat availability preferences.`,
+    });
+
+    // Navigate to seat availability page
+    navigate('/dashboard/seat-availability');
   };
 
   const getExpectedGraduation = () => {
@@ -706,45 +616,13 @@ const GraduationTimeline = () => {
                     <Sparkles className="h-5 w-5 text-purple-500" />
                     Smart Study Plan
                   </CardTitle>
-                  {Object.keys(semesterPlans).length > 0 && (
+                  {currentSemester && (
                     <span className="text-xs px-2 py-1 rounded-full bg-purple-500/20 text-purple-400">
-                      {Object.keys(semesterPlans).length} semester{Object.keys(semesterPlans).length !== 1 ? 's' : ''} planned
+                      {currentSemester}
                     </span>
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  <select
-                    className="px-3 py-1 text-sm border border-border rounded-md bg-background text-foreground"
-                    value={selectedTerm}
-                    onChange={(e) => handleTermChange(e.target.value)}
-                  >
-                    <option value="">
-                      {timelineData?.graduation_prediction.predicted_graduation || getRelevantTerms()[0] || "Next Term"}
-                    </option>
-                    {getRelevantTerms()
-                      .filter(term => term !== timelineData?.graduation_prediction.predicted_graduation)
-                      .map((term) => (
-                        <option key={term} value={term}>
-                          {term}
-                          {semesterPlans[term] ? ` ✓` : ''}
-                        </option>
-                      ))}
-                  </select>
-                  {Object.keys(semesterPlans).length > 0 && (
-                    <Button 
-                      onClick={() => {
-                        setSemesterPlans({});
-                        setRecommendedCourses([]);
-                        setShowSmartPlan(false);
-                        setSelectedTerm("");
-                      }}
-                      size="sm"
-                      variant="outline"
-                      className="text-xs"
-                    >
-                      Clear All
-                    </Button>
-                  )}
                   <Button 
                     onClick={generateSmartPlan} 
                     disabled={loadingSmartPlan}
@@ -761,7 +639,7 @@ const GraduationTimeline = () => {
                 <div className="text-center py-8">
                   <Sparkles className="h-12 w-12 text-muted-foreground mx-auto mb-4 opacity-50" />
                   <p className="text-muted-foreground mb-4">
-                    Generate a personalized study plan based on your completed courses and prerequisites
+                    Generate a personalized study plan for the current semester based on your completed courses, prerequisites, and seat availability
                   </p>
                   <Button 
                     onClick={generateSmartPlan} 
@@ -777,7 +655,7 @@ const GraduationTimeline = () => {
                   <CheckCircle2 className="h-12 w-12 text-status-completed mx-auto mb-4" />
                   <p className="text-foreground font-semibold mb-2">You're All Set!</p>
                   <p className="text-muted-foreground">
-                    {(selectedTerm || timelineData?.graduation_prediction.predicted_graduation || '').toLowerCase().includes('summer')
+                    {(currentSemester || '').toLowerCase().includes('summer')
                       ? "No summer courses needed! Summer is typically for internships, which you've already completed."
                       : "No additional courses are currently recommended. You're on track for graduation!"}
                   </p>
@@ -786,10 +664,10 @@ const GraduationTimeline = () => {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between mb-3">
                     <p className="text-sm text-muted-foreground">
-                      Recommended for <span className="font-semibold text-foreground">{selectedTerm || timelineData.graduation_prediction.predicted_graduation}</span>
+                      Recommended for <span className="font-semibold text-foreground">{currentSemester}</span>
                     </p>
                     <Button 
-                      onClick={() => navigate('/dashboard/seat-availability')}
+                      onClick={transferToSeatAvailability}
                       size="sm"
                       variant="outline"
                       className="flex items-center gap-2"
