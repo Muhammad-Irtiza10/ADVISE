@@ -7,6 +7,7 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from django.utils import timezone
 from datetime import timedelta
+from io import StringIO
 import requests
 import pandas as pd
 
@@ -39,7 +40,7 @@ def fetch_schedule_from_aurak(page_url: str, term_code: str):
         resp.raise_for_status()
 
         # Parse HTML tables using pandas
-        tables = pd.read_html(resp.text)
+        tables = pd.read_html(StringIO(resp.text))
         raw_df = tables[0]
 
         # Rename columns to match our API format

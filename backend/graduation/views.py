@@ -454,24 +454,92 @@ class SemesterTimelineView(generics.RetrieveAPIView):
 
 class SmartStudyPlanView(generics.GenericAPIView):
     """
-    Generate a smart study plan for the next semester based on:
+    Generate a smart study plan for the CURRENT/UPCOMING semester based on:
     - Student's completed courses
     - Remaining courses needed for graduation
     - Prerequisites/corequisites
-    - Seat availability in the selected term
-    - Schedule conflicts
+    - Seat availability (only recommend courses actually offered this semester)
+    - Priority scoring (semester, year, dependencies)
     """
     permission_classes = [IsAuthenticated]
     
+    def _determine_current_semester(self):
+        """
+        Determine the current or next upcoming semester based on current date.
+        Returns tuple: (semester_name, term_code)
+        Examples: ("Spring 2026", "2026SP"), ("Fall 2026", "2026FA")
+        """
+        from datetime import date
+        
+        today = date.today()
+        current_year = today.year
+        current_month = today.month
+        
+        # Semester date ranges (approximate):
+        # Spring: January - May (months 1-5)
+        # Summer: June - August (months 6-8)
+        # Fall: September - December (months 9-12)
+        
+        if current_month >= 1 and current_month <= 5:
+            # Currently in Spring semester
+            semester_name = f"Spring {current_year}"
+            term_code = f"{current_year}SP"
+        elif current_month >= 6 and current_month <= 8:
+            # Currently in Summer, show Fall semester
+            semester_name = f"Fall {current_year}"
+            term_code = f"{current_year}FA"
+        else:  # months 9-12
+            # Currently in Fall, show next Spring semester
+            semester_name = f"Spring {current_year + 1}"
+            term_code = f"{current_year + 1}SP"
+        
+        return semester_name, term_code
+    
+    def _fetch_available_courses(self, term_code):
+        """
+        Fetch available course sections from the schedule API.
+        Returns a set of course codes that are offered in the specified term.
+        """
+        from schedule.models import TermConfiguration
+        from schedule.views import fetch_schedule_from_aurak
+        
+        try:
+            # Get term configuration
+            term_config = TermConfiguration.objects.filter(
+                term_code=term_code,
+                is_active=True
+            ).first()
+            
+            if not term_config:
+                # If term not configured, return empty set (no courses available)
+                return set()
+            
+            # Fetch schedule data from AURAK
+            sections = fetch_schedule_from_aurak(term_config.schedule_url, term_code)
+            
+            # Extract unique course codes (normalize: remove spaces, uppercase)
+            available_course_codes = set()
+            for section in sections:
+                course_code = section.get('course_code', '').strip().upper().replace(' ', '')
+                if course_code:
+                    available_course_codes.add(course_code)
+            
+            return available_course_codes
+        
+        except Exception as e:
+            # Log error but don't fail the entire request
+            print(f"Warning: Could not fetch available courses for {term_code}: {str(e)}")
+            # Return all courses if schedule fetch fails (fallback to old behavior)
+            return None  # None means "don't filter by availability"
+    
     def post(self, request, *args, **kwargs):
         user = request.user
-        selected_term = request.data.get('term')  # e.g., "Spring 2026"
         
-        if not selected_term:
-            return Response(
-                {"error": "Term is required"},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        # Automatically determine current semester (no longer require term parameter)
+        semester_name, term_code = self._determine_current_semester()
+        
+        # Fetch available courses for this semester
+        available_courses_this_semester = self._fetch_available_courses(term_code)
         
         # Support advisor context with student_id parameter
         student_id_param = request.query_params.get('student_id')
@@ -634,6 +702,27 @@ class SmartStudyPlanView(generics.GenericAPIView):
             )
             prerequisites_met = self._check_prerequisites(course, completed_courses, in_progress_courses, total_completed_credits)
             
+            if not prerequisites_met:
+                continue
+            
+            # NEW: Check if course is available in current semester
+            # Skip if we have availability data and this course is not offered
+            if available_courses_this_semester is not None:
+                # Special handling for OR courses: check if ANY option is available
+                if ' OR ' in course_code_original.upper():
+                    or_options = [
+                        opt.strip().upper().replace(' ', '') 
+                        for opt in course_code_original.upper().split(' OR ')
+                    ]
+                    # If NONE of the OR options are available, skip this course
+                    if not any(opt in available_courses_this_semester for opt in or_options):
+                        continue  # Skip - none of the OR options are offered this semester
+                # Regular courses (non-OR)
+                elif course_code not in available_courses_this_semester:
+                    # Also check if it's a placeholder (no code) - placeholders don't need availability check
+                    if course_code and course_code != '' and course_code != 'GENED':
+                        continue  # Skip this course, not offered this semester
+            
             if prerequisites_met:
                 # Get prerequisites from JSON field
                 prereq_list = []
@@ -656,8 +745,8 @@ class SmartStudyPlanView(generics.GenericAPIView):
                     'course_obj': course  # Keep reference for dependency calculation
                 })
         
-        # Determine if the selected term is Summer
-        is_summer = 'summer' in selected_term.lower()
+        # Determine if the current semester is Summer
+        is_summer = 'summer' in semester_name.lower()
         
         # Apply smart prioritization
         prioritized_courses = self._prioritize_courses(
@@ -674,10 +763,13 @@ class SmartStudyPlanView(generics.GenericAPIView):
             course.pop('course_obj', None)
         
         return Response({
-            'term': selected_term,
+            'term': semester_name,  # e.g., "Spring 2026"
+            'term_code': term_code,  # e.g., "2026SP"
             'recommended_courses': prioritized_courses,
             'completed_count': len(completed_courses),
-            'in_progress_count': len(in_progress_courses)
+            'in_progress_count': len(in_progress_courses),
+            'availability_checked': available_courses_this_semester is not None,
+            'available_courses_count': len(available_courses_this_semester) if available_courses_this_semester else 0
         })
     
     def _check_prerequisites(self, course, completed_courses, in_progress_courses, total_completed_credits=0):
@@ -717,8 +809,9 @@ class SmartStudyPlanView(generics.GenericAPIView):
                                         break
                                 else:
                                     # Regular course code
+                                    # Allow both completed AND in_progress courses to satisfy prerequisites
                                     normalized_code = item.strip().upper().replace(' ', '')
-                                    if normalized_code not in completed_courses:
+                                    if normalized_code not in completed_courses and normalized_code not in in_progress_courses:
                                         group_credit_req_met = False
                                         break
                         
@@ -740,8 +833,9 @@ class SmartStudyPlanView(generics.GenericAPIView):
                                     return False
                             else:
                                 # Regular course code
+                                # Allow both completed AND in_progress courses to satisfy prerequisites
                                 normalized_code = prereq_code.strip().upper().replace(' ', '')
-                                if normalized_code not in completed_courses:
+                                if normalized_code not in completed_courses and normalized_code not in in_progress_courses:
                                     return False
         
         return True
@@ -869,13 +963,15 @@ class SmartStudyPlanView(generics.GenericAPIView):
                 # Find corequisite courses that need to be included
                 coreq_courses = []
                 coreq_credits = 0
+                missing_corequisites = []  # Track corequisites that are required but not available
                 
                 for coreq_code in corequisites:
                     # Normalize corequisite code
                     coreq_normalized = coreq_code.strip().upper().replace(' ', '')
                     
-                    # Skip if corequisite is already completed or in progress
+                    # Check if corequisite is already completed or in progress
                     if coreq_normalized in completed_courses or coreq_normalized in in_progress_courses:
+                        # Corequisite already satisfied, no need to bundle
                         continue
                     
                     # Skip if corequisite is already included in plan
@@ -889,8 +985,18 @@ class SmartStudyPlanView(generics.GenericAPIView):
                     )
                     
                     if coreq_course:
+                        # Corequisite is available to bundle
                         coreq_courses.append(coreq_course)
                         coreq_credits += coreq_course['credits']
+                    else:
+                        # Corequisite is required but not available (not completed, not in recommended list)
+                        # This means we CANNOT recommend this course
+                        missing_corequisites.append(coreq_code)
+                
+                # If there are missing corequisites, skip this course entirely
+                if missing_corequisites:
+                    # Cannot recommend this course without its required corequisites
+                    continue
                 
                 # Calculate total credits needed (course + all corequisites)
                 total_needed = credits + coreq_credits
