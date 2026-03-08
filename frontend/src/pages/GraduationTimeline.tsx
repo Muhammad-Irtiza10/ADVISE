@@ -74,13 +74,24 @@ interface RecommendedCourse {
   corequisites: string[];
 }
 
+interface CategoryBreakdown {
+  label: string;
+  completed: number;
+  in_progress: number;
+  required: number;
+  remaining: number;
+  percent: number;
+}
+
 interface TimelineData {
   timeline: TimelineSemester[];
   enrollment_info: EnrollmentInfo;
   student_info: StudentInfo;
   credit_stats: CreditStats;
   graduation_prediction: GraduationPrediction;
+  category_breakdown: CategoryBreakdown[];
 }
+
 
 const GraduationTimeline = () => {
   const [timelineData, setTimelineData] = useState<TimelineData | null>(null);
@@ -293,11 +304,8 @@ const GraduationTimeline = () => {
   };
 
   const getExpectedGraduation = () => {
-    if (!timelineData || timelineData.timeline.length === 0) return "N/A";
-    
-    // Find the last semester in the timeline
-    const lastSemester = timelineData.timeline[timelineData.timeline.length - 1];
-    return lastSemester.semester;
+    if (!timelineData) return "N/A";
+    return timelineData.graduation_prediction.predicted_graduation || "N/A";
   };
 
   const getStatusIcon = (status: string) => {
@@ -526,32 +534,27 @@ const GraduationTimeline = () => {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
-              {degreeProgress.length > 0 ? (
-                degreeProgress.map((cat, index) => (
-                  <div key={cat.title}>
-                    <div className="flex justify-between text-sm mb-2">
-                      <span className="text-foreground font-medium">{cat.title}</span>
-                      <span className="text-muted-foreground">{cat.earned} / {cat.required} cr</span>
-                    </div>
-                    <div className="h-3 bg-secondary rounded-full overflow-hidden">
-                      <div
-                        className={cn(
-                          "h-full rounded-full transition-all duration-500",
-                          index === 0 ? "bg-year-1" :
-                          index === 1 ? "bg-year-4" :
-                          index === 2 ? "bg-year-2" : "bg-year-3"
-                        )}
-                        style={{ width: `${cat.progress}%` }}
-                      />
-                    </div>
-                    <p className="text-right text-xs text-muted-foreground mt-1">{cat.progress}%</p>
+              {(timelineData.category_breakdown || []).map((cat, index) => (
+                <div key={index}>
+                  <div className="flex justify-between text-sm mb-2">
+                    <span className="text-foreground font-medium">{cat.label}</span>
+                    <span className="text-muted-foreground">
+                      {cat.completed + cat.in_progress}/{cat.required} credits
+                    </span>
                   </div>
-                ))
-              ) : (
-                <p className="text-sm text-muted-foreground text-center py-4">
-                  Upload your transcript to see degree requirements progress.
-                </p>
-              )}
+                  <div className="h-3 bg-secondary rounded-full overflow-hidden">
+                    <div
+                      className={cn(
+                        "h-full rounded-full transition-all duration-500",
+                        index === 0 ? "bg-year-2" :
+                        index === 1 ? "bg-year-3" : "bg-year-4"
+                      )}
+                      style={{ width: `${cat.percent}%` }}
+                    />
+                  </div>
+                  <p className="text-right text-xs text-muted-foreground mt-1">{cat.percent}%</p>
+                </div>
+              ))}
             </CardContent>
           </Card>
 
