@@ -54,9 +54,13 @@ const Login = () => {
           description: `Welcome back, ${data.user.first_name}!`
         });
         
-        // Navigate to dashboard after a brief delay
+        // Navigate based on user type
         setTimeout(() => {
-          navigate("/dashboard");
+          if (data.user.user_type === 'manager') {
+            navigate("/manager/dashboard");
+          } else {
+            navigate("/dashboard");
+          }
         }, 500);
       } else {
         const error = await response.json();

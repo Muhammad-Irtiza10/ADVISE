@@ -29,10 +29,11 @@ class User(AbstractUser):
     # Profile picture
     profile_picture = models.ImageField(upload_to='profile_pictures/', blank=True, null=True)
     
-    # User type (Student or Advisor)
+    # User type (Student, Advisor, or Manager)
     USER_TYPE_CHOICES = [
         ('student', 'Student'),
         ('advisor', 'Advisor'),
+        ('manager', 'Manager'),
     ]
     user_type = models.CharField(max_length=10, choices=USER_TYPE_CHOICES, default='student')
     is_advisor = models.BooleanField(default=False)

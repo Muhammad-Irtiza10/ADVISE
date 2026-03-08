@@ -18,7 +18,7 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [userType, setUserType] = useState<'student' | 'advisor'>('student');
+  const [userType] = useState<'student'>('student');
 
   // Form data
   const [formData, setFormData] = useState({
@@ -51,7 +51,6 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
     if (!open) {
       // Reset all state when modal is closed
       setStep('register');
-      setUserType('student');
       setFormData({
         firstName: "",
         lastName: "",
@@ -224,22 +223,11 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
 
         {step === 'register' ? (
           <form onSubmit={handleRegister} className="space-y-4 mt-4">
-            {/* User Type Selection */}
-            <div className="space-y-2">
-              <Label>I am registering as</Label>
-              <Select value={userType} onValueChange={(value: 'student' | 'advisor') => setUserType(value)}>
-                <SelectTrigger className="bg-secondary/50">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="student">Student</SelectItem>
-                  <SelectItem value="advisor">Advisor</SelectItem>
-                </SelectContent>
-              </Select>
+            {/* Removed user type selector — only students can self-register.
+                Advisors are created by the Manager from the Manager Dashboard. */}
+            <div className="rounded-lg border border-slate-700/40 bg-secondary/20 px-4 py-3">
               <p className="text-xs text-muted-foreground">
-                {userType === 'advisor' 
-                  ? "Register as an advisor to provide academic advising and manage appointments with students."
-                  : "Register as a student to book advisor appointments and manage your academic schedule."}
+                Register as a student to book advisor appointments and manage your academic schedule.
               </p>
             </div>
 
@@ -358,72 +346,7 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
               </>
             )}
 
-            {/* Advisor-specific fields */}
-            {userType === 'advisor' && (
-              <>
-                <div className="space-y-2">
-                  <Label htmlFor="department">Department</Label>
-                  <Input
-                    id="department"
-                    required
-                    placeholder="e.g., Computer Science & Engineering"
-                    value={formData.department}
-                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                    className="bg-secondary/50"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="officeLocation">Office Location</Label>
-                  <Input
-                    id="officeLocation"
-                    placeholder="e.g., K-136, Building K"
-                    value={formData.officeLocation}
-                    onChange={(e) => setFormData({ ...formData, officeLocation: e.target.value })}
-                    className="bg-secondary/50"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="assignedMajors">Assigned Majors</Label>
-                  <Select 
-                    value={formData.assignedMajors.join(',')} 
-                    onValueChange={(value) => {
-                      const majors = value.split(',').filter(m => m);
-                      setFormData({ ...formData, assignedMajors: majors });
-                    }}
-                  >
-                    <SelectTrigger className="bg-secondary/50">
-                      <SelectValue placeholder="Select majors you advise" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Computer Science">Computer Science</SelectItem>
-                      <SelectItem value="Computer Engineering">Computer Engineering</SelectItem>
-                      <SelectItem value="Software Engineering">Software Engineering</SelectItem>
-                      <SelectItem value="Electrical Engineering">Electrical Engineering</SelectItem>
-                      <SelectItem value="Civil Engineering">Civil Engineering</SelectItem>
-                      <SelectItem value="Architecture">Architecture</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {formData.assignedMajors.length > 0 && (
-                    <p className="text-xs text-muted-foreground">
-                      Selected: {formData.assignedMajors.join(', ')}
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="bio">Bio (Optional)</Label>
-                  <Input
-                    id="bio"
-                    placeholder="Brief description about yourself"
-                    value={formData.bio}
-                    onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
-                    className="bg-secondary/50"
-                  />
-                </div>
-              </>
-            )}
+            {/* Advisor-specific fields removed — advisors are now created by the Manager */}
 
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
@@ -473,12 +396,12 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
               {loading ? (
                 <>
                   <Loader2 className="w-5 h-5 animate-spin" />
-                  Creating {userType === 'advisor' ? 'Advisor' : 'Student'} Account...
+                  Creating Student Account...
                 </>
               ) : (
                 <>
                   <Mail className="w-5 h-5" />
-                  Register as {userType === 'advisor' ? 'Advisor' : 'Student'}
+                  Register as Student
                 </>
               )}
             </Button>

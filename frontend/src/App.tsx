@@ -6,6 +6,9 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ScheduleProvider } from "@/contexts/ScheduleContext";
 import Login from "./pages/Login";
 import DashboardLayout from "./components/layout/DashboardLayout";
+import ManagerLayout from "./components/layout/ManagerLayout";
+import ManagerLogin from "./pages/ManagerLogin";
+import ManagerDashboard from "./pages/manager/ManagerDashboard";
 import Dashboard from "./pages/Dashboard";
 import Profile from "./pages/Profile";
 import Transcript from "./pages/Transcript";
@@ -31,6 +34,7 @@ const App = () => (
         <Sonner />
         <BrowserRouter>
           <Routes>
+            {/* ── Student / Advisor routes ─────────────────────────── */}
             <Route path="/" element={<Login />} />
             <Route path="/dashboard" element={<DashboardLayout />}>
               <Route index element={<Dashboard />} />
@@ -47,6 +51,15 @@ const App = () => (
               <Route path="appointments" element={<AdvisorBooking />} />
               <Route path="booking-management" element={<AdvisorDashboard />} />
             </Route>
+
+            {/* ── Manager routes ───────────────────────────────────── */}
+            <Route path="/manager">
+              <Route index element={<ManagerLogin />} />
+              <Route element={<ManagerLayout />}>
+                <Route path="dashboard" element={<ManagerDashboard />} />
+              </Route>
+            </Route>
+
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

@@ -1,9 +1,26 @@
 from django.urls import path
 from . import views
+from . import views_manager
 
 app_name = 'advising'
 
 urlpatterns = [
+    # ── Manager Endpoints ──────────────────────────────────────────────────
+    path('manager/overview/', views_manager.manager_overview, name='manager-overview'),
+    path('manager/meeting-notes/', views_manager.manager_meeting_notes, name='manager-meeting-notes'),
+    path('manager/reports/summary/', views_manager.manager_reports_summary, name='manager-reports-summary'),
+    path('manager/reports/semester/', views_manager.manager_reports_semester, name='manager-reports-semester'),
+    path('manager/reports/student/', views_manager.manager_reports_student, name='manager-reports-student'),
+    path('manager/reports/advisor/', views_manager.manager_reports_advisor, name='manager-reports-advisor'),
+    path('manager/public-holidays/', views_manager.manager_public_holidays, name='manager-public-holidays'),
+    path('manager/public-holidays/<int:holiday_id>/', views_manager.manager_public_holiday_delete, name='manager-public-holiday-delete'),
+    path('manager/appointments/', views_manager.manager_appointments_raw, name='manager-appointments-raw'),
+    path('manager/advisors/', views_manager.manager_advisors_list, name='manager-advisors-list'),
+    path('manager/students/', views_manager.manager_students_list, name='manager-students-list'),
+    path('manager/create-advisor/', views_manager.manager_create_advisor, name='manager-create-advisor'),
+    path('manager/upload-schedule/', views_manager.manager_upload_schedule, name='manager-upload-schedule'),
+
+
     # ── Student Endpoints ──────────────────────────────────────────────────
     path('advisors/', views.get_advisors, name='advisors'),
     path('my-advisor/', views.get_my_advisor, name='my-advisor'),

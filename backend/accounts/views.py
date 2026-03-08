@@ -129,7 +129,7 @@ def login_user(request):
             status=status.HTTP_401_UNAUTHORIZED
         )
     
-    if not user.is_email_verified:
+    if not user.is_email_verified and user.user_type != 'manager':
         return Response(
             {'message': 'Please verify your email first'},
             status=status.HTTP_403_FORBIDDEN
@@ -143,7 +143,10 @@ def login_user(request):
         is_advisor = False
     
     # Update user type based on Advisor profile existence
-    if is_advisor:
+    # Never override a manager's user_type
+    if user.user_type == 'manager':
+        pass  # Keep as manager
+    elif is_advisor:
         user.is_advisor = True
         user.user_type = 'advisor'
     else:
