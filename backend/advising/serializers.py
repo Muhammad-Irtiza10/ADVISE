@@ -45,7 +45,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
 class AppointmentCreateSerializer(serializers.ModelSerializer):
     """Serializer for creating appointments"""
     student_id = serializers.IntegerField(write_only=True)
-    advisor_id = serializers.IntegerField(write_only=True)
+    advisor_id = serializers.IntegerField(write_only=True, required=False)
     
     class Meta:
         model = Appointment

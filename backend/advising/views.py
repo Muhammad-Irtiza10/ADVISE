@@ -5,6 +5,8 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 import datetime
+from drf_spectacular.utils import extend_schema, OpenApiParameter
+from drf_spectacular.types import OpenApiTypes
 
 from .models import (
     Advisor, Appointment, AdvisorSchedule, AdvisorBusySlot,
@@ -119,20 +121,38 @@ def get_my_advisor(request):
     return Response(result)
 
 
+@extend_schema(
+    description="Get available appointment slots for the student's assigned advisor. Returns a list of available time slots for the given date.",
+    parameters=[
+        OpenApiParameter('date', OpenApiTypes.DATE, OpenApiParameter.QUERY, required=True, description='Date to check availability for (YYYY-MM-DD format, e.g. 2026-03-09)'),
+        OpenApiParameter('advisor_id', OpenApiTypes.INT, OpenApiParameter.QUERY, required=False, description='Advisor ID (optional — defaults to the student\'s assigned advisor)'),
+        OpenApiParameter('duration', OpenApiTypes.INT, OpenApiParameter.QUERY, required=False, description='Appointment duration in minutes (default: 15)'),
+    ]
+)
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_available_slots(request):
-    """Get available appointment slots"""
+    """Get available appointment slots for the student's assigned advisor."""
     advisor_id = request.query_params.get('advisor_id')
     date_str = request.query_params.get('date')
     duration = int(request.query_params.get('duration', 15))
-    
-    if not advisor_id or not date_str:
+
+    if not date_str:
         return Response(
-            {'message': 'advisor_id and date are required'},
+            {'message': 'date is required (format: YYYY-MM-DD)'},
             status=status.HTTP_400_BAD_REQUEST
         )
-    
+
+    # If no advisor_id provided, automatically use the student's assigned advisor
+    if not advisor_id:
+        assigned_advisor = get_assigned_advisor_for_student(request.user)
+        if not assigned_advisor:
+            return Response(
+                {'message': 'No advisor assigned and no advisor_id provided'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        advisor_id = assigned_advisor.id
+
     try:
         advisor = Advisor.objects.get(id=advisor_id)
         date_obj = datetime.datetime.strptime(date_str, '%Y-%m-%d').date()
@@ -177,6 +197,9 @@ def get_available_slots(request):
     })
 
 
+@extend_schema(
+    description="Book a new appointment. advisor_id is optional — defaults to the student's assigned advisor.\nBody: {\n    \"date\": \"2026-03-09\",\n    \"time\": \"10:00\",\n    \"duration\": 30,\n    \"location\": \"K-136, Building K\",\n    \"reason\": \"Academic advising\",\n    \"advisor_id\": 1  (optional)\n}"
+)
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def book_appointment(request):
@@ -184,7 +207,17 @@ def book_appointment(request):
     data = request.data.copy()
     data['student_id'] = request.user.id
     data['booked_by'] = 'Student Portal'
-    
+
+    # Auto-fill advisor_id from the student's assigned advisor if not provided
+    if not data.get('advisor_id'):
+        assigned_advisor = get_assigned_advisor_for_student(request.user)
+        if not assigned_advisor:
+            return Response(
+                {'message': 'No advisor assigned. Please provide advisor_id.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        data['advisor_id'] = assigned_advisor.id
+
     serializer = AppointmentCreateSerializer(data=data)
     
     if not serializer.is_valid():
@@ -225,6 +258,120 @@ def book_appointment(request):
     return Response(
         {
             'message': 'Appointment request submitted successfully',
+            'appointment': AppointmentSerializer(appointment).data
+        },
+        status=status.HTTP_201_CREATED
+    )
+
+
+@extend_schema(
+    description=(
+        "Book an appointment with the student's assigned advisor in ONE step. "
+        "Automatically finds the first available slot on the given date. "
+        "Only 'date' is required — all other fields are optional. "
+        "If 'time' is provided and available it will be used; otherwise the first available slot is chosen automatically.\n"
+        "Body: {\n"
+        "    \"date\": \"2026-03-09\",       (required, YYYY-MM-DD)\n"
+        "    \"time\": \"10:00\",            (optional, HH:MM — preferred time)\n"
+        "    \"duration\": 30,              (optional, minutes, default 30)\n"
+        "    \"location\": \"Office K-136\", (optional)\n"
+        "    \"reason\": \"Academic advising\" (optional)\n"
+        "}"
+    )
+)
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def smart_book_appointment(request):
+    """
+    Book appointment in one step — auto-finds advisor and picks best available slot.
+    Only 'date' is required.
+    """
+    date_str = request.data.get('date')
+    if not date_str:
+        return Response({'message': 'date is required (format: YYYY-MM-DD, e.g. 2026-03-09)'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        date_obj = datetime.datetime.strptime(date_str, '%Y-%m-%d').date()
+    except ValueError:
+        return Response({'message': 'Invalid date format. Use YYYY-MM-DD (e.g. 2026-03-09)'}, status=status.HTTP_400_BAD_REQUEST)
+
+    duration = int(request.data.get('duration', 30))
+    preferred_time = request.data.get('time')
+    location = request.data.get('location', 'To be confirmed')
+    reason = request.data.get('reason', 'Academic advising')
+
+    # Resolve advisor
+    advisor = get_assigned_advisor_for_student(request.user)
+    if not advisor:
+        return Response({'message': 'No advisor assigned to your account.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    # Handle leave / substitute
+    if is_advisor_on_leave(advisor, date_obj):
+        substitute = get_substitute_advisor(advisor, date_obj)
+        if substitute:
+            advisor = substitute
+        else:
+            return Response({'message': 'Your advisor is on leave on that date and no substitute is available. Please try another date.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    # Get available slots
+    slots = generate_available_slots(advisor, date_obj, duration, student=request.user, buffer_hours=0)
+    if not slots:
+        return Response({'message': f'No available slots on {date_str}. Please try another date.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    # Slots may be plain strings (e.g. "11:45") or dicts with a 'time' key
+    def slot_time(s):
+        return s['time'] if isinstance(s, dict) else s
+
+    # Pick preferred time or first available
+    chosen_slot = None
+    if preferred_time:
+        for slot in slots:
+            t = slot_time(slot)
+            if t == preferred_time or t.startswith(preferred_time[:5]):
+                chosen_slot = slot
+                break
+    if not chosen_slot:
+        chosen_slot = slots[0]
+
+    time_str = slot_time(chosen_slot)
+
+    # Build and validate
+    data = {
+        'student_id': request.user.id,
+        'advisor_id': advisor.id,
+        'date': date_str,
+        'time': time_str,
+        'duration': duration,
+        'location': location,
+        'reason': reason,
+        'booked_by': 'AI Agent',
+    }
+
+    serializer = AppointmentCreateSerializer(data=data)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    time_obj = datetime.datetime.strptime(time_str, '%H:%M').time()
+    is_valid, error_msg = validate_appointment_slot(advisor, date_obj, time_obj, duration, student=request.user)
+    if not is_valid:
+        return Response({'message': error_msg}, status=status.HTTP_400_BAD_REQUEST)
+
+    appointment = serializer.save()
+
+    from advising.services.calendar_service import generate_appointment_uid
+    if not appointment.calendar_uid:
+        appointment.calendar_uid = generate_appointment_uid(appointment)
+        appointment.save(update_fields=["calendar_uid"])
+
+    try:
+        send_appointment_notification_to_advisor(appointment)
+        send_appointment_request_received(appointment)
+    except Exception as e:
+        print(f"[SMART_BOOK] Email notification failed: {e}")
+
+    return Response(
+        {
+            'message': f'Appointment booked for {date_str} at {time_str} with {advisor.user.get_full_name()}. An email confirmation will be sent.',
             'appointment': AppointmentSerializer(appointment).data
         },
         status=status.HTTP_201_CREATED

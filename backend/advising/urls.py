@@ -31,6 +31,7 @@ urlpatterns = [
     path('appointments/available-slots/', views.get_available_slots, name='appointments-available-slots'),
 
     path('appointments/book/', views.book_appointment, name='book-appointment'),
+    path('appointments/smart-book/', views.smart_book_appointment, name='smart-book-appointment'),
     path('appointments/my/', views.get_my_appointments, name='my-appointments'),
     path('appointments/<int:appointment_id>/cancel/', views.cancel_appointment, name='cancel-appointment'),
     path('appointments/<int:appointment_id>/feedback/', views.submit_feedback, name='submit-feedback'),

@@ -1,0 +1,1284 @@
+openapi: 3.0.3
+info:
+  title: ADVISE API
+  version: 1.0.0
+  description: Academic advising platform API for managing transcripts, schedules,
+    GPA, graduation audits, and advising appointments.
+paths:
+  /api/advising/advisor/appointments/:
+    get:
+      operationId: advising_advisor_appointments_retrieve
+      description: Get all appointments for logged-in advisor
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/advisor/appointments/{appointment_id}/approve/:
+    patch:
+      operationId: advising_advisor_appointments_approve_partial_update
+      description: Approve a pending appointment request
+      parameters:
+      - in: path
+        name: appointment_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/advisor/appointments/{appointment_id}/cancel/:
+    post:
+      operationId: advising_advisor_appointments_cancel_create
+      description: |-
+        Advisor cancels an appointment
+        POST /api/advising/advisor/appointments/<id>/cancel/
+        Body: {
+            "reason": "Emergency meeting"
+        }
+      parameters:
+      - in: path
+        name: appointment_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/advisor/appointments/{appointment_id}/mark-attendance/:
+    post:
+      operationId: advising_advisor_appointments_mark_attendance_create
+      description: |-
+        Mark student attendance (Completed or Absent)
+        POST /api/advising/advisor/appointments/<id>/mark-attendance/
+        Body: {
+            "status": "completed" or "absent",
+            "notes": "Student reviewed course plan",
+            "notes_file": <file> (optional)
+        }
+      parameters:
+      - in: path
+        name: appointment_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/advisor/appointments/{appointment_id}/notes/:
+    post:
+      operationId: advising_advisor_appointments_notes_create
+      description: Add meeting notes to a completed appointment
+      parameters:
+      - in: path
+        name: appointment_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/advisor/appointments/{appointment_id}/reject/:
+    patch:
+      operationId: advising_advisor_appointments_reject_partial_update
+      description: Reject a pending appointment request
+      parameters:
+      - in: path
+        name: appointment_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/advisor/book-for-student/:
+    post:
+      operationId: advising_advisor_book_for_student_create
+      description: |-
+        Advisor books appointment on behalf of student(s)
+        POST /api/advising/advisor/book-for-student/
+        Body: {
+            "student_name": "John Doe",
+            "student_id": "2023001234",
+            "student_email": "john@aurak.ac.ae",
+            "date": "2026-03-01",
+            "time": "10:00",
+            "duration": 30,
+            "location": "K-136, Building K",
+            "reason": "Academic planning",
+            "additional_students": ["jane@aurak.ac.ae", "bob@aurak.ac.ae"]
+        }
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/advisor/busy-slots/:
+    post:
+      operationId: advising_advisor_busy_slots_create
+      description: Add a one-time busy slot for advisor
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/advisor/busy-slots/{slot_id}/:
+    delete:
+      operationId: advising_advisor_busy_slots_destroy
+      description: |-
+        Delete a specific advisor busy slot
+        DELETE /api/advising/advisor/busy-slots/<slot_id>/
+      parameters:
+      - in: path
+        name: slot_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/advising/advisor/busy-slots/list/:
+    get:
+      operationId: advising_advisor_busy_slots_list_retrieve
+      description: |-
+        Get all busy slots for logged-in advisor
+        GET /api/advising/advisor/busy-slots/
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/advisor/leaves/:
+    get:
+      operationId: advising_advisor_leaves_retrieve
+      description: |-
+        Manage advisor leave applications
+        GET /api/advising/advisor/leaves/ - Get all leaves
+        POST /api/advising/advisor/leaves/ - Apply for leave
+        Body: {
+            "start_date": "2026-03-01",
+            "end_date": "2026-03-05",
+            "reason": "Medical leave",
+            "substitute_advisor_id": 2,
+            "proof_document": <file> (optional)
+        }
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+    post:
+      operationId: advising_advisor_leaves_create
+      description: |-
+        Manage advisor leave applications
+        GET /api/advising/advisor/leaves/ - Get all leaves
+        POST /api/advising/advisor/leaves/ - Apply for leave
+        Body: {
+            "start_date": "2026-03-01",
+            "end_date": "2026-03-05",
+            "reason": "Medical leave",
+            "substitute_advisor_id": 2,
+            "proof_document": <file> (optional)
+        }
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/advisor/requests/pending/:
+    get:
+      operationId: advising_advisor_requests_pending_retrieve
+      description: Get pending appointment requests for logged-in advisor
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/advisor/settings/:
+    get:
+      operationId: advising_advisor_settings_retrieve
+      description: |-
+        Get or set advisor working hours configuration
+        GET /api/advising/advisor/settings/
+        POST /api/advising/advisor/settings/
+        Body: {
+            "start_time": "09:00",
+            "end_time": "16:00"
+        }
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+    post:
+      operationId: advising_advisor_settings_create
+      description: |-
+        Get or set advisor working hours configuration
+        GET /api/advising/advisor/settings/
+        POST /api/advising/advisor/settings/
+        Body: {
+            "start_time": "09:00",
+            "end_time": "16:00"
+        }
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/advisors/:
+    get:
+      operationId: advising_advisors_retrieve
+      description: Get list of all active advisors for student to choose from
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/appointments/{appointment_id}/cancel/:
+    patch:
+      operationId: advising_appointments_cancel_partial_update
+      description: Cancel a pending/confirmed appointment — requires reason; blocked
+        within 15 minutes
+      parameters:
+      - in: path
+        name: appointment_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/appointments/{appointment_id}/feedback/:
+    post:
+      operationId: advising_appointments_feedback_create
+      description: Submit feedback for a completed appointment (locked once submitted)
+      parameters:
+      - in: path
+        name: appointment_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/appointments/{appointment_id}/notes/download/:
+    get:
+      operationId: advising_appointments_notes_download_retrieve
+      description: |-
+        Download meeting notes file for a completed appointment
+        GET /api/advising/appointments/<id>/notes/download/
+      parameters:
+      - in: path
+        name: appointment_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/appointments/{appointment_id}/reschedule/:
+    post:
+      operationId: advising_appointments_reschedule_create
+      description: |-
+        Reschedule an existing appointment
+        POST /api/advising/appointments/<id>/reschedule/
+        Body: {
+            "date": "2026-03-01",
+            "time": "10:00",
+            "duration": 30,
+            "location": "K-136, Building K",
+            "reschedule_reason": "Conflict with class"
+        }
+      parameters:
+      - in: path
+        name: appointment_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/appointments/advisor/:
+    get:
+      operationId: advising_appointments_advisor_retrieve
+      description: Get all appointments for logged-in advisor
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/appointments/available-slots/:
+    get:
+      operationId: advising_appointments_available_slots_retrieve
+      description: Get available appointment slots for the student's assigned advisor.
+        Returns a list of available time slots for the given date.
+      parameters:
+      - in: query
+        name: advisor_id
+        schema:
+          type: integer
+        description: Advisor ID (optional — defaults to the student's assigned advisor)
+      - in: query
+        name: date
+        schema:
+          type: string
+          format: date
+        description: Date to check availability for (YYYY-MM-DD format, e.g. 2026-03-09)
+        required: true
+      - in: query
+        name: duration
+        schema:
+          type: integer
+        description: 'Appointment duration in minutes (default: 15)'
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/appointments/book/:
+    post:
+      operationId: advising_appointments_book_create
+      description: |-
+        Book a new appointment. advisor_id is optional — defaults to the student's assigned advisor.
+        Body: {
+            "date": "2026-03-09",
+            "time": "10:00",
+            "duration": 30,
+            "location": "K-136, Building K",
+            "reason": "Academic advising",
+            "advisor_id": 1  (optional)
+        }
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/appointments/my/:
+    get:
+      operationId: advising_appointments_my_retrieve
+      description: Get all appointments for logged-in student
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/available-slots/:
+    get:
+      operationId: advising_available_slots_retrieve
+      description: Get available appointment slots for the student's assigned advisor.
+        Returns a list of available time slots for the given date.
+      parameters:
+      - in: query
+        name: advisor_id
+        schema:
+          type: integer
+        description: Advisor ID (optional — defaults to the student's assigned advisor)
+      - in: query
+        name: date
+        schema:
+          type: string
+          format: date
+        description: Date to check availability for (YYYY-MM-DD format, e.g. 2026-03-09)
+        required: true
+      - in: query
+        name: duration
+        schema:
+          type: integer
+        description: 'Appointment duration in minutes (default: 15)'
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/my-advisor/:
+    get:
+      operationId: advising_my_advisor_retrieve
+      description: |-
+        Get the assigned advisor for the logged-in student.
+        Automatically detects leave and returns substitute info transparently.
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/public-holidays/:
+    get:
+      operationId: advising_public_holidays_retrieve
+      description: Get all public holidays
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/reminders/trigger/:
+    post:
+      operationId: advising_reminders_trigger_create
+      description: |-
+        POST /api/advising/reminders/trigger/
+        Sends 24-hour reminder emails for all confirmed appointments
+        within the next 24 hours that haven't been reminded yet.
+        Called automatically when the frontend loads (advisor or student).
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/rsvp/sync/:
+    post:
+      operationId: advising_rsvp_sync_create
+      description: |-
+        POST /api/advising/rsvp/sync/
+        Polls the advising inbox for calendar Accept/Decline replies.
+        • Accepted  → log only
+        • Declined  → cancel appointment + send ICS CANCEL to both parties
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/student-busy-slots/:
+    get:
+      operationId: advising_student_busy_slots_retrieve
+      description: |-
+        GET  /api/advising/student-busy-slots/ — list student's one-time events
+        POST /api/advising/student-busy-slots/ — add a new one-time event
+        Body: { date, start_time, end_time, event_name, notes (optional) }
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+    post:
+      operationId: advising_student_busy_slots_create
+      description: |-
+        GET  /api/advising/student-busy-slots/ — list student's one-time events
+        POST /api/advising/student-busy-slots/ — add a new one-time event
+        Body: { date, start_time, end_time, event_name, notes (optional) }
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/student-busy-slots/{slot_id}/:
+    delete:
+      operationId: advising_student_busy_slots_destroy
+      description: DELETE /api/advising/student-busy-slots/<slot_id>/
+      parameters:
+      - in: path
+        name: slot_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/advising/student-schedule/:
+    post:
+      operationId: advising_student_schedule_create
+      description: Add class schedule for student
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/student-schedule/{schedule_id}/:
+    delete:
+      operationId: advising_student_schedule_destroy
+      description: |-
+        Delete a student's schedule entry
+        DELETE /api/advising/student-schedule/<id>/
+      parameters:
+      - in: path
+        name: schedule_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/advising/student-schedule/my/:
+    get:
+      operationId: advising_student_schedule_my_retrieve
+      description: Get logged-in student's class schedule
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/advising/student-schedule/upload/:
+    post:
+      operationId: advising_student_schedule_upload_create
+      description: |-
+        Upload schedule file (Excel/CSV) and bulk create schedules.
+
+        Supports TWO formats:
+
+        Format A – Simple (any columns named Day, Start Time, End Time):
+            Day       | Start Time | End Time | Course Name (optional)
+            Monday    | 09:00      | 10:30    | CENG 431
+
+        Format B – AURAK university export (auto-detected):
+            Row 1: merged title  e.g. "My Class Schedule"
+            Row 2: CRN | Code | Section | Course Title | Credits | Schedule Type | Time & Location | ... | Instructor
+            Row 3+: data rows where Time & Location cells look like
+                    "MON At 9:00AM - 10:15AM On H-204"
+            Multiple time columns are scanned (e.g. WED slot in a second unnamed column).
+      tags:
+      - advising
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/auth/login/:
+    post:
+      operationId: auth_login_create
+      description: Login user and return JWT tokens
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/auth/me/:
+    get:
+      operationId: auth_me_retrieve
+      description: Get current authenticated user's information
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/auth/programs/:
+    get:
+      operationId: auth_programs_retrieve
+      description: Get list of all programs
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/auth/register/:
+    post:
+      operationId: auth_register_create
+      description: Register a new user (student or advisor) and send OTP
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/auth/students/search/:
+    get:
+      operationId: auth_students_search_retrieve
+      description: |-
+        Search students by name or student ID (advisor only).
+        GET /api/auth/students/search/?q=<query>
+        Returns matching students with transcript availability info.
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/auth/upload-profile-picture/:
+    post:
+      operationId: auth_upload_profile_picture_create
+      description: Upload or update user's profile picture
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/auth/verify-otp/:
+    post:
+      operationId: auth_verify_otp_create
+      description: Verify OTP and activate user account
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/feedback/all/:
+    get:
+      operationId: feedback_all_retrieve
+      description: |-
+        Get all feedback entries (admin only).
+
+        GET /api/feedback/all/
+
+        Query parameters:
+            - category: Filter by category (optional)
+            - rating: Filter by rating (optional)
+            - search: Search in email and feedback text (optional)
+      tags:
+      - feedback
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/feedback/delete/{feedback_id}/:
+    delete:
+      operationId: feedback_delete_destroy
+      description: |-
+        Delete a specific feedback entry (admin only).
+
+        DELETE /api/feedback/delete/<id>/
+      parameters:
+      - in: path
+        name: feedback_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - feedback
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/feedback/statistics/:
+    get:
+      operationId: feedback_statistics_retrieve
+      description: |-
+        Get feedback statistics (admin only).
+
+        GET /api/feedback/statistics/
+
+        Returns:
+            - total: Total number of feedback entries
+            - average_rating: Average rating
+            - positive: Count of ratings >= 4
+            - neutral: Count of ratings == 3
+            - negative: Count of ratings <= 2
+            - by_category: Breakdown by category
+      tags:
+      - feedback
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/feedback/submit/:
+    post:
+      operationId: feedback_submit_create
+      description: |-
+        Submit new feedback.
+
+        POST /api/feedback/submit/
+        Body: {
+            "email": "student@aurak.ac.ae",
+            "category": "Chatbot",
+            "rating": 5,
+            "feedback": "Great experience!"
+        }
+      tags:
+      - feedback
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/flowchart/:
+    get:
+      operationId: flowchart_retrieve
+      description: |-
+        GET /api/flowchart/
+
+        Returns combined data for flowchart visualization:
+        - User's transcript courses (completed, in progress) for status
+        - Courses from user's specific schedule (based on major + academic year)
+        - Course positioning updated based on when student actually took courses (from transcript terms)
+
+        IMPORTANT: Mimics app.py's merge_status logic:
+        - Adds transferred courses not in schedule to courses list
+        - Overwrites year/semester for non-transferred courses based on term taken
+        - Keeps transferred courses in their schedule positions
+
+        Supports advisor context with ?student_id= parameter.
+      tags:
+      - flowchart
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/flowchart/course/{course_code}/:
+    get:
+      operationId: flowchart_course_retrieve
+      description: |-
+        GET /api/flowchart/course/<course_code>/
+
+        Returns detailed information about a specific course.
+      parameters:
+      - in: path
+        name: course_code
+        schema:
+          type: string
+        required: true
+      tags:
+      - flowchart
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/flowchart/mappings/:
+    post:
+      operationId: flowchart_mappings_create
+      description: |-
+        POST /api/flowchart/mappings/
+
+        Saves course mappings (placeholder -> transcript course) to database.
+        Request body: {"mappings": {"placeholder_id": "COURSE CODE", ...}}
+      tags:
+      - flowchart
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/flowchart/schedule/:
+    get:
+      operationId: flowchart_schedule_retrieve
+      description: |-
+        GET /api/flowchart/schedule/?term=2026SP
+
+        Fetches course schedule data from AURAK public schedule page.
+        Returns list of all course sections for the specified term.
+
+        Query Parameters:
+            term: Term code (e.g., "2026SP", "2025FA")
+      tags:
+      - flowchart
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/flowchart/watchlist/:
+    get:
+      operationId: flowchart_watchlist_retrieve
+      description: Get the user's watchlist.
+      tags:
+      - flowchart
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/flowchart/watchlist/add/:
+    post:
+      operationId: flowchart_watchlist_add_create
+      description: |-
+        Add a section to the user's watchlist.
+
+        Body:
+            term: str (e.g., "2026SP")
+            course_code: str
+            section_number: str
+            section_key: str
+      tags:
+      - flowchart
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/flowchart/watchlist/check/:
+    post:
+      operationId: flowchart_watchlist_check_create
+      description: |-
+        Check for seat openings in watched sections and send notifications.
+
+        Body:
+            term: str (e.g., "2026SP")
+      tags:
+      - flowchart
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/flowchart/watchlist/remove/{section_key}/:
+    delete:
+      operationId: flowchart_watchlist_remove_destroy
+      description: Remove a section from the user's watchlist.
+      parameters:
+      - in: path
+        name: section_key
+        schema:
+          type: string
+        required: true
+      tags:
+      - flowchart
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/flowchart/watchlist/simulate-opening/:
+    post:
+      operationId: flowchart_watchlist_simulate_opening_create
+      description: |-
+        TEST ENDPOINT: Simulate a seat opening for a specific section.
+        This creates a fake "previous full" state and triggers notifications.
+
+        Body:
+            section_key: str (e.g., "2026SP|CSC311|01")
+            term: str (e.g., "2026SP")
+      tags:
+      - flowchart
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/flowchart/watchlist/test-email/:
+    post:
+      operationId: flowchart_watchlist_test_email_create
+      description: Send a test email to the user to verify email configuration.
+      tags:
+      - flowchart
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/gpa-calculator/data/:
+    get:
+      operationId: gpa_calculator_data_retrieve
+      description: |-
+        Get GPA data and in-progress courses for the authenticated user.
+
+        GET /api/gpa-calculator/data/
+
+        Returns:
+            - current_cgpa: Current cumulative GPA
+            - earned_credits: Total earned credits
+            - total_credits_required: Total credits required for graduation (usually 127)
+            - in_progress_courses: List of courses currently in progress
+            - completed_courses: List of completed courses with grades
+            - semester_gpas: GPA for each semester
+      tags:
+      - gpa-calculator
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/gpa-calculator/predict/:
+    post:
+      operationId: gpa_calculator_predict_create
+      description: |-
+        Predict future GPA based on expected grades.
+
+        POST /api/gpa-calculator/predict/
+        Body: {
+            "current_gpa": 3.45,
+            "earned_credits": 45,
+            "courses": [
+                {"credits": 3, "expected_grade": "A"},
+                {"credits": 3, "expected_grade": "B+"}
+            ]
+        }
+
+        Returns:
+            - term_gpa: Predicted GPA for the term
+            - predicted_cgpa: Predicted cumulative GPA
+            - total_credits: Total credits after term
+      tags:
+      - gpa-calculator
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/graduation/semester-timeline/:
+    get:
+      operationId: graduation_semester_timeline_retrieve
+      description: |-
+        Get student's semester-by-semester timeline with course details.
+
+        Returns:
+        - Timeline of all semesters from enrollment to current
+        - For each semester: courses, credits, GPA, status (completed/in-progress)
+        - Enrollment information (admitted term, current term)
+      tags:
+      - graduation
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/graduation/smart-study-plan/:
+    post:
+      operationId: graduation_smart_study_plan_create
+      description: |-
+        Generate a smart study plan for the next semester based on:
+        - Student's completed courses
+        - Remaining courses needed for graduation
+        - Prerequisites/corequisites
+        - Seat availability in the selected term
+        - Schedule conflicts
+      tags:
+      - graduation
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/schedule/courses/:
+    get:
+      operationId: schedule_courses_retrieve
+      description: |-
+        GET /api/schedule/courses/?term=2026SP
+
+        Fetches course schedule data from AURAK public schedule page using
+        TermConfiguration URLs. Returns list of all course sections for the specified term.
+
+        Query Parameters:
+            term: Term code (e.g., "2026SP", "2025FA")
+      tags:
+      - schedule
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/schedule/seat-history/{section_key}/:
+    get:
+      operationId: schedule_seat_history_retrieve
+      description: |-
+        Get seat availability history for a section.
+
+        GET /api/schedule/seat-history/<section_key>/
+        Query params:
+            - hours (optional): Number of hours to look back (default: 24)
+      parameters:
+      - in: path
+        name: section_key
+        schema:
+          type: string
+        required: true
+      tags:
+      - schedule
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/schedule/terms/:
+    get:
+      operationId: schedule_terms_retrieve
+      description: |-
+        Get list of active terms.
+
+        GET /api/schedule/terms/
+      tags:
+      - schedule
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/schedule/test-email/:
+    post:
+      operationId: schedule_test_email_create
+      description: |-
+        Send a test email to verify notification system.
+
+        POST /api/schedule/test-email/
+      tags:
+      - schedule
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/schedule/watchlist/:
+    get:
+      operationId: schedule_watchlist_retrieve
+      description: |-
+        Get the user's watchlist, optionally filtered by term.
+
+        GET /api/schedule/watchlist/
+        Query params:
+            - term (optional): Filter by term (e.g., "2026SP")
+            - student_id (optional, advisor only): Get specific student's watchlist
+
+        For Advisors: Can view student's watchlist using ?student_id= parameter.
+        For Students: Views own watchlist.
+      tags:
+      - schedule
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/schedule/watchlist/add/:
+    post:
+      operationId: schedule_watchlist_add_create
+      description: |-
+        Add a section to the user's watchlist.
+
+        POST /api/schedule/watchlist/add/
+        Body: {
+            "term": "2026SP",
+            "course_code": "CSC 201",
+            "section_number": "001",
+            "section_key": "2026SP-CSC 201-001"
+        }
+
+        For Advisors: Adds to student's watchlist if student_id is in query params.
+        For Students: Adds to own watchlist.
+      tags:
+      - schedule
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/schedule/watchlist/remove/{section_key}/:
+    delete:
+      operationId: schedule_watchlist_remove_destroy
+      description: |-
+        Remove a section from the user's watchlist.
+
+        DELETE /api/schedule/watchlist/remove/<section_key>/
+
+        For Advisors: Removes from student's watchlist if student_id is in query params.
+        For Students: Removes from own watchlist.
+      parameters:
+      - in: path
+        name: section_key
+        schema:
+          type: string
+        required: true
+      tags:
+      - schedule
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/transcript/:
+    get:
+      operationId: transcript_retrieve
+      description: |-
+        Get user's transcript with all course records.
+        For advisors: use student_id query param to get specific student's transcript.
+        For students: get their own transcript.
+      tags:
+      - transcript
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/transcript/delete/:
+    delete:
+      operationId: transcript_delete_destroy
+      description: |-
+        Delete user's transcript and all course records.
+
+        For Advisors: Can delete student's transcript using ?student_id= parameter.
+        For Students: Deletes own transcript.
+      tags:
+      - transcript
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/transcript/gpa-data/:
+    get:
+      operationId: transcript_gpa_data_retrieve
+      description: |-
+        Get GPA calculator data from transcript.
+        For advisors: use student_id query param.
+
+        Returns:
+        - current_cgpa: Calculated from completed courses with letter grades
+        - earned_credits: Total credits from completed courses
+        - in_progress_courses: List of in-progress courses with details
+      tags:
+      - transcript
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/transcript/json/:
+    get:
+      operationId: transcript_json_retrieve
+      description: |-
+        Get transcript as JSON representation for other tabs to use.
+        For advisors: use student_id query param.
+
+        Returns the course_json field which contains structured data
+        for Course Flow, Graduation Timeline, and other features.
+      tags:
+      - transcript
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/transcript/stats/:
+    get:
+      operationId: transcript_stats_retrieve
+      description: |-
+        Get transcript statistics only (for dashboard cards).
+        Uses deduplicated stats from course_json.
+        For advisors: use student_id query param.
+      tags:
+      - transcript
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/transcript/upload/:
+    post:
+      operationId: transcript_upload_create
+      description: |-
+        Upload and parse CSV transcript.
+
+        For Advisors: Extracts student_id from transcript and associates it with that student.
+        For Students: Associates with logged-in user.
+
+        Deletes existing transcript and creates new one with cleaned data.
+        Applies academic rules from Streamlit logic:
+        - Remove E* courses (not counted toward major)
+        - Remove ** (retaken attempts)
+        - Mark IP grades as in_progress
+        - Keep only completed & graded courses
+        - Keep latest valid attempt per course
+      tags:
+      - transcript
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+components:
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
