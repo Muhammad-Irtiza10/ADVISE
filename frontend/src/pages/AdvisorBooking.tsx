@@ -876,7 +876,7 @@ const AdvisorBooking = () => {
                 </Alert>
               ) : (
                 <>
-                  <div className="grid md:grid-cols-2 gap-6">
+                  <div className="grid md:grid-cols-[auto_1fr] gap-6">
                     {/* Date Picker */}
                     <div className="space-y-2">
                       <Label>Select Date</Label>
@@ -917,7 +917,7 @@ const AdvisorBooking = () => {
                             setAvailableSlots([]);
                           }}
                         >
-                          <SelectTrigger>
+                          <SelectTrigger className="w-36">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
