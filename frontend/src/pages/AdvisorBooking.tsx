@@ -955,102 +955,100 @@ const AdvisorBooking = () => {
                           </div>
                         )}
                       </div>
-                    </div>
-                  </div>
 
-                  <Separator />
+                      <Separator />
 
-                  <div className="space-y-4">
-                    {/* Location */}
-                    <div className="space-y-2">
-                      <Label>Meeting Location</Label>
-                      <Select value={location} onValueChange={setLocation}>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="in-person">
-                            <span className="flex items-center gap-2">
-                              <MapPin className="w-4 h-4" />
-                              In-Person (K-136, Building K)
-                            </span>
-                          </SelectItem>
-                          <SelectItem value="online">
-                            <span className="flex items-center gap-2">
-                              <Info className="w-4 h-4" />
-                              Online (Microsoft Teams)
-                            </span>
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    {/* Reason */}
-                    <div className="space-y-2">
-                      <Label>
-                        Reason for Appointment <span className="text-red-500">*</span>
-                      </Label>
-                      <Textarea
-                        placeholder="Describe the purpose of your appointment…"
-                        value={reason}
-                        onChange={(e) => setReason(e.target.value)}
-                        rows={3}
-                      />
-                    </div>
-
-                    {/* Colleague Emails */}
-                    <div className="space-y-2">
-                      <Label>Invite Colleagues (Optional)</Label>
-                      <div className="flex gap-2">
-                        <Input
-                          type="email"
-                          placeholder="colleague@aurak.ac.ae"
-                          value={newColleagueEmail}
-                          onChange={(e) => setNewColleagueEmail(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              handleAddColleagueEmail();
-                            }
-                          }}
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          onClick={handleAddColleagueEmail}
-                        >
-                          <Plus className="w-4 h-4" />
-                        </Button>
+                      {/* Location */}
+                      <div className="space-y-2">
+                        <Label>Meeting Location</Label>
+                        <Select value={location} onValueChange={setLocation}>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="in-person">
+                              <span className="flex items-center gap-2">
+                                <MapPin className="w-4 h-4" />
+                                In-Person (K-136, Building K)
+                              </span>
+                            </SelectItem>
+                            <SelectItem value="online">
+                              <span className="flex items-center gap-2">
+                                <Info className="w-4 h-4" />
+                                Online (Microsoft Teams)
+                              </span>
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
-                      {colleagueEmails.length > 0 && (
-                        <div className="flex flex-wrap gap-2 mt-2">
-                          {colleagueEmails.map((email, i) => (
-                            <Badge key={i} variant="secondary" className="gap-1 pr-1">
-                              {email}
-                              <button
-                                onClick={() =>
-                                  setColleagueEmails(colleagueEmails.filter((_, j) => j !== i))
-                                }
-                                className="ml-1 hover:text-destructive"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            </Badge>
-                          ))}
+
+                      {/* Reason */}
+                      <div className="space-y-2">
+                        <Label>
+                          Reason for Appointment <span className="text-red-500">*</span>
+                        </Label>
+                        <Textarea
+                          placeholder="Describe the purpose of your appointment…"
+                          value={reason}
+                          onChange={(e) => setReason(e.target.value)}
+                          rows={3}
+                        />
+                      </div>
+
+                      {/* Colleague Emails */}
+                      <div className="space-y-2">
+                        <Label>Invite Colleagues (Optional)</Label>
+                        <div className="flex gap-2">
+                          <Input
+                            type="email"
+                            placeholder="colleague@aurak.ac.ae"
+                            value={newColleagueEmail}
+                            onChange={(e) => setNewColleagueEmail(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                handleAddColleagueEmail();
+                              }
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            onClick={handleAddColleagueEmail}
+                          >
+                            <Plus className="w-4 h-4" />
+                          </Button>
                         </div>
-                      )}
+                        {colleagueEmails.length > 0 && (
+                          <div className="flex flex-wrap gap-2 mt-2">
+                            {colleagueEmails.map((email, i) => (
+                              <Badge key={i} variant="secondary" className="gap-1 pr-1">
+                                {email}
+                                <button
+                                  onClick={() =>
+                                    setColleagueEmails(colleagueEmails.filter((_, j) => j !== i))
+                                  }
+                                  className="ml-1 hover:text-destructive"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <Button
+                        onClick={handleBookAppointment}
+                        disabled={loading || !selectedDate || !selectedTime || !reason.trim()}
+                        className="w-full"
+                        size="lg"
+                      >
+                        {loading ? "Booking…" : "Book Appointment"}
+                      </Button>
                     </div>
                   </div>
-
-                  <Button
-                    onClick={handleBookAppointment}
-                    disabled={loading || !selectedDate || !selectedTime || !reason.trim()}
-                    className="w-full"
-                    size="lg"
-                  >
-                    {loading ? "Booking…" : "Book Appointment"}
-                  </Button>
                 </>
               )}
             </CardContent>
