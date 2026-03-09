@@ -6,73 +6,74 @@
 
 @layer base {
   :root {
-    /* Core brand colors - deep academic navy */
-    --background: 222 47% 11%;
-    --foreground: 210 40% 98%;
+    /* Core brand colors - deep space purple */
+    --background: 240 15% 7%;
+    --foreground: 220 18% 95%;
 
-    --card: 222 47% 14%;
-    --card-foreground: 210 40% 98%;
+    --card: 240 15% 11%;
+    --card-foreground: 220 18% 95%;
 
-    --popover: 222 47% 12%;
-    --popover-foreground: 210 40% 98%;
+    --popover: 240 15% 10%;
+    --popover-foreground: 220 18% 95%;
 
-    --primary: 199 89% 48%;
-    --primary-foreground: 222 47% 11%;
+    --primary: 262 83% 68%;
+    --primary-foreground: 240 15% 7%;
 
-    --secondary: 217 33% 22%;
-    --secondary-foreground: 210 40% 98%;
+    --secondary: 240 12% 17%;
+    --secondary-foreground: 220 18% 95%;
 
-    --muted: 217 33% 18%;
-    --muted-foreground: 215 20% 65%;
+    --muted: 240 12% 14%;
+    --muted-foreground: 220 10% 58%;
 
-    --accent: 199 89% 48%;
-    --accent-foreground: 222 47% 11%;
+    --accent: 174 76% 46%;
+    --accent-foreground: 240 15% 7%;
 
     --destructive: 0 84% 60%;
     --destructive-foreground: 210 40% 98%;
 
-    --warning: 48 96% 53%;
-    --warning-foreground: 222 47% 11%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 240 15% 7%;
 
-    --success: 142 71% 45%;
-    --success-foreground: 210 40% 98%;
+    --success: 152 68% 46%;
+    --success-foreground: 240 15% 7%;
 
-    --border: 217 33% 22%;
-    --input: 217 33% 22%;
-    --ring: 199 89% 48%;
+    --border: 240 12% 20%;
+    --input: 240 12% 18%;
+    --ring: 262 83% 68%;
 
     --radius: 0.75rem;
 
-    /* Course year colors - matching flow diagram */
-    --year-1: 142 71% 45%;
-    --year-2: 48 96% 53%;
+    /* Course year colors */
+    --year-1: 152 68% 46%;
+    --year-2: 38 92% 55%;
     --year-3: 24 95% 53%;
-    --year-4: 221 83% 53%;
-    
+    --year-4: 262 83% 68%;
+
     /* Status colors */
-    --status-completed: 142 71% 45%;
-    --status-in-progress: 48 96% 53%;
-    --status-pending: 217 33% 35%;
+    --status-completed: 152 68% 46%;
+    --status-in-progress: 38 92% 55%;
+    --status-pending: 240 12% 35%;
 
     /* Gradients */
-    --gradient-primary: linear-gradient(135deg, hsl(199 89% 48%), hsl(217 91% 60%));
-    --gradient-card: linear-gradient(145deg, hsl(222 47% 16%), hsl(222 47% 12%));
-    --gradient-sidebar: linear-gradient(180deg, hsl(222 47% 13%), hsl(222 47% 9%));
+    --gradient-primary: linear-gradient(135deg, hsl(262 83% 68%), hsl(316 72% 62%));
+    --gradient-card: linear-gradient(145deg, hsl(240 15% 14%), hsl(240 15% 9%));
+    --gradient-sidebar: linear-gradient(180deg, hsl(244 22% 10%), hsl(244 25% 7%));
 
-    /* Shadows */
-    --shadow-sm: 0 2px 8px -2px hsl(222 47% 5% / 0.5);
-    --shadow-md: 0 4px 16px -4px hsl(222 47% 5% / 0.5);
-    --shadow-lg: 0 8px 32px -8px hsl(222 47% 5% / 0.6);
-    --shadow-glow: 0 0 20px hsl(199 89% 48% / 0.3);
+    /* Shadows & glows */
+    --shadow-sm: 0 2px 10px -2px hsl(240 15% 3% / 0.6);
+    --shadow-md: 0 4px 24px -4px hsl(240 15% 3% / 0.65);
+    --shadow-lg: 0 8px 48px -8px hsl(240 15% 3% / 0.75);
+    --shadow-glow: 0 0 30px hsl(262 83% 68% / 0.35);
+    --shadow-glow-teal: 0 0 30px hsl(174 76% 46% / 0.30);
 
-    --sidebar-background: 222 47% 9%;
-    --sidebar-foreground: 210 40% 98%;
-    --sidebar-primary: 199 89% 48%;
-    --sidebar-primary-foreground: 222 47% 11%;
-    --sidebar-accent: 217 33% 18%;
-    --sidebar-accent-foreground: 210 40% 98%;
-    --sidebar-border: 217 33% 18%;
-    --sidebar-ring: 199 89% 48%;
+    --sidebar-background: 244 25% 7%;
+    --sidebar-foreground: 220 18% 95%;
+    --sidebar-primary: 262 83% 68%;
+    --sidebar-primary-foreground: 240 15% 7%;
+    --sidebar-accent: 240 12% 17%;
+    --sidebar-accent-foreground: 220 18% 95%;
+    --sidebar-border: 240 15% 16%;
+    --sidebar-ring: 262 83% 68%;
   }
 }
 
@@ -84,6 +85,9 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
     font-family: 'Inter', sans-serif;
+    background-image:
+      radial-gradient(ellipse at 20% 0%, hsl(262 83% 30% / 0.10) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 100%, hsl(174 76% 20% / 0.07) 0%, transparent 50%);
   }
 
   h1, h2, h3, h4, h5, h6 {
@@ -93,8 +97,29 @@
 
 @layer components {
   .glass-card {
-    @apply bg-card/80 backdrop-blur-xl border border-border/50 rounded-xl;
-    box-shadow: var(--shadow-md);
+    @apply bg-card/90 backdrop-blur-xl border border-border/50 rounded-xl;
+    background: linear-gradient(145deg, hsl(240 15% 13% / 0.95), hsl(240 15% 9% / 0.95));
+    box-shadow: var(--shadow-md), inset 0 1px 0 hsl(220 18% 95% / 0.04);
+  }
+
+  .stat-card-green {
+    background: linear-gradient(135deg, hsl(152 68% 46% / 0.14), hsl(152 68% 46% / 0.04));
+    border: 1px solid hsl(152 68% 46% / 0.22);
+  }
+
+  .stat-card-amber {
+    background: linear-gradient(135deg, hsl(38 92% 55% / 0.14), hsl(38 92% 55% / 0.04));
+    border: 1px solid hsl(38 92% 55% / 0.22);
+  }
+
+  .stat-card-teal {
+    background: linear-gradient(135deg, hsl(174 76% 46% / 0.14), hsl(174 76% 46% / 0.04));
+    border: 1px solid hsl(174 76% 46% / 0.22);
+  }
+
+  .stat-card-purple {
+    background: linear-gradient(135deg, hsl(262 83% 68% / 0.14), hsl(262 83% 68% / 0.04));
+    border: 1px solid hsl(262 83% 68% / 0.22);
   }
 
   .gradient-text {
@@ -151,6 +176,10 @@
   .animate-slide-up {
     animation: slideUp 0.5s ease-out forwards;
   }
+
+  .animate-slide-in {
+    animation: slideIn 0.4s ease-out forwards;
+  }
 }
 
 @keyframes float {
@@ -171,5 +200,16 @@
   to { 
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
   }
 }

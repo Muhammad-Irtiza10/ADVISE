@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework_simplejwt',
     'corsheaders',
+    'drf_spectacular',
     
     # Local apps
     'accounts',
@@ -83,14 +84,24 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+}
+
+# OpenAPI schema settings for Copilot Studio
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'ADVISE API',
+    'DESCRIPTION': 'Academic advising platform API for managing transcripts, schedules, GPA, graduation audits, and advising appointments.',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'COMPONENT_SPLIT_REQUEST': True,
 }
 
 # JWT Settings
 from datetime import timedelta
 
 SIMPLE_JWT = {
-    'ACCESS_TOKEN_LIFETIME': timedelta(days=1),  # 24 hours instead of default 5 minutes
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),  # 7 days
+    'ACCESS_TOKEN_LIFETIME': timedelta(days=30),  # 30 days for Copilot Studio
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=60),
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True,
 }

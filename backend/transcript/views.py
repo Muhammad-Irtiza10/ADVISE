@@ -9,6 +9,7 @@ Endpoints:
 """
 
 import io
+import secrets
 import pandas as pd
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
@@ -128,7 +129,7 @@ def upload_transcript(request):
                     student_id=student_id_from_transcript,
                     first_name=meta.get('name', '').split()[0] if meta.get('name') else student_id_from_transcript,
                     last_name=' '.join(meta.get('name', '').split()[1:]) if meta.get('name') and len(meta.get('name', '').split()) > 1 else '',
-                    password=User.objects.make_random_password(),
+                    password=secrets.token_urlsafe(20),
                     is_active=False,  # Placeholder account, not activated
                 )
                 print(f"Created placeholder student: {placeholder_email}")

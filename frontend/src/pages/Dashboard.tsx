@@ -200,32 +200,44 @@ setStudentId(currentStudentId);
 
   const statsCards = [
     { 
-      label: "Completed Courses", 
+      label: "Completed", 
       value: stats.completed.toString(), 
       icon: CheckCircle2, 
-      color: "text-status-completed",
-      bgColor: "bg-status-completed/10" 
+      color: "text-emerald-400",
+      bgColor: "bg-emerald-500/20",
+      cardClass: "stat-card-green",
+      iconGlow: "shadow-[0_0_18px_hsl(152_68%_46%/0.45)]",
+      sub: "Courses done"
     },
     { 
       label: "In Progress", 
       value: stats.in_progress.toString(), 
       icon: Clock, 
-      color: "text-status-in-progress",
-      bgColor: "bg-status-in-progress/10" 
+      color: "text-amber-400",
+      bgColor: "bg-amber-500/20",
+      cardClass: "stat-card-amber",
+      iconGlow: "shadow-[0_0_18px_hsl(38_92%_55%/0.45)]",
+      sub: "Current semester"
     },
     { 
       label: "Credits Earned", 
       value: stats.credits_earned.toString(), 
       icon: TrendingUp, 
-      color: "text-primary",
-      bgColor: "bg-primary/10" 
+      color: "text-teal-400",
+      bgColor: "bg-teal-500/20",
+      cardClass: "stat-card-teal",
+      iconGlow: "shadow-[0_0_18px_hsl(174_76%_46%/0.45)]",
+      sub: "Total credits"
     },
     { 
       label: "CGPA", 
       value: stats.cgpa.toFixed(2), 
       icon: BookOpen, 
-      color: "text-year-4",
-      bgColor: "bg-year-4/10" 
+      color: "text-violet-400",
+      bgColor: "bg-violet-500/20",
+      cardClass: "stat-card-purple",
+      iconGlow: "shadow-[0_0_18px_hsl(262_83%_68%/0.45)]",
+      sub: "Cumulative GPA"
     },
   ];
 
@@ -242,37 +254,45 @@ setStudentId(currentStudentId);
 
   return (
     <div className="p-8">
-      {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-display font-bold text-foreground mb-2">
-          Welcome back, {loggedInUserName}! 👋
-        </h1>
-        <p className="text-muted-foreground">
-          Here's an overview of your academic progress
-        </p>
-        {studentId && localStorage.getItem("user_type") === 'advisor' && (
-          <p className="text-sm text-muted-foreground mt-1">
-            Student: {studentName} (ID: {studentId})
+      {/* Welcome Banner */}
+      <div className="mb-8 relative overflow-hidden rounded-2xl p-8 border border-primary/10" style={{ background: "linear-gradient(135deg, hsl(262 83% 68% / 0.10), hsl(240 15% 11% / 0.95) 60%, hsl(174 76% 46% / 0.06))" }}>
+        <div className="absolute top-0 right-0 w-64 h-64 rounded-full blur-3xl -translate-y-1/2 translate-x-1/4" style={{ background: "hsl(262 83% 68% / 0.08)" }} />
+        <div className="absolute bottom-0 left-40 w-40 h-40 rounded-full blur-2xl translate-y-1/3" style={{ background: "hsl(174 76% 46% / 0.06)" }} />
+        <div className="relative">
+          <h1 className="text-3xl font-display font-bold text-foreground mb-2">
+            Welcome back, <span className="gradient-text">{loggedInUserName}</span>! 👋
+          </h1>
+          <p className="text-muted-foreground">
+            Here's an overview of your academic progress
           </p>
-        )}
+          {studentId && localStorage.getItem("user_type") === 'advisor' && (
+            <p className="text-sm mt-3 inline-flex items-center gap-2 bg-primary/10 text-primary/90 rounded-lg px-3 py-1.5 border border-primary/15">
+              <span className="w-2 h-2 rounded-full bg-primary animate-pulse-slow" />
+              Viewing: {studentName} (ID: {studentId})
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         {statsCards.map((stat, index) => (
-          <Card key={index} className="glass-card border-border/50 hover:border-primary/30 transition-colors">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground mb-1">{stat.label}</p>
-                  <p className="text-3xl font-display font-bold text-foreground">{stat.value}</p>
-                </div>
-                <div className={`p-3 rounded-xl ${stat.bgColor}`}>
-                  <stat.icon className={`w-6 h-6 ${stat.color}`} />
-                </div>
+          <div
+            key={index}
+            className={`rounded-xl p-6 transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5 cursor-default ${stat.cardClass}`}
+            style={{ animationDelay: `${index * 80}ms` }}
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground/80 mb-1">{stat.label}</p>
+                <p className="text-4xl font-display font-bold text-foreground leading-none mb-1">{stat.value}</p>
+                <p className="text-xs text-muted-foreground">{stat.sub}</p>
               </div>
-            </CardContent>
-          </Card>
+              <div className={`p-3 rounded-xl ${stat.bgColor} ${stat.iconGlow}`}>
+                <stat.icon className={`w-6 h-6 ${stat.color}`} />
+              </div>
+            </div>
+          </div>
         ))}
       </div>
 

@@ -78,7 +78,16 @@ class SemesterTimelineView(generics.RetrieveAPIView):
         # Current term tracking - collect ALL in_progress semesters, pick the latest
         _sem_order_map = {'Spring': 1, 'Summer': 2, 'Fall': 3}
         _in_progress_semesters = []  # list of (year, sem_order, semester_name)
-        
+
+        # Accumulate transfer credits separately (term = "Transfer Term" has no year)
+        transfer_completed_credits = 0.0
+        for course in courses:
+            term = course.get('term', '')
+            year_match = re.search(r'(\d{4})', term)
+            if not year_match and course.get('status') == 'completed':
+                credits = float(course['credits']) if course['credits'] else 0
+                transfer_completed_credits += credits
+
         for course in courses:
             term = course.get('term', '')
             if not term:
@@ -238,7 +247,7 @@ class SemesterTimelineView(generics.RetrieveAPIView):
         
         # Format timeline and calculate total credits
         timeline = []
-        total_completed_credits = 0
+        total_completed_credits = transfer_completed_credits  # seed with transfer credits
         total_in_progress_credits = 0
         
         for semester_key, data in sorted_semesters:
@@ -275,7 +284,10 @@ class SemesterTimelineView(generics.RetrieveAPIView):
         
         # Calculate remaining credits
         remaining_credits = max(0, total_required_credits - total_completed_credits - total_in_progress_credits)
-        
+
+        # Calculate category breakdown (Gen Ed / School of Engineering / Major)
+        category_breakdown = self._calculate_category_requirements(courses, program_name)
+
         # Calculate graduation prediction
         prediction = self._calculate_graduation_prediction(
             completed_credits=total_completed_credits,
@@ -307,9 +319,116 @@ class SemesterTimelineView(generics.RetrieveAPIView):
                 'in_progress': round(total_in_progress_credits, 0),
                 'remaining': round(remaining_credits, 0)
             },
+            'category_breakdown': category_breakdown,
             'graduation_prediction': prediction
         })
     
+    def _classify_course_code(self, code):
+        """
+        Return the category ('gen_ed', 'soe', 'major') for a given course code.
+
+        Rules (in priority order):
+          1. code == 'GEN ED'   → gen_ed  (schedule placeholder)
+          2. code == ''         → major   (free/technical elective placeholder)
+          3. ENGR 200           → soe     (Engineering Statistics)
+          4. ENGR prefix        → major   (internships, intro, seminar)
+          5. GEN_ED_PREFIXES    → gen_ed
+          6. SOE_PREFIXES       → soe
+          7. everything else    → major
+        """
+        GEN_ED_PREFIXES = {
+            'ARAB', 'ENGL', 'ECON', 'ENVS', 'MEST', 'PHIL', 'UAES',
+            'UNIV', 'ISLS', 'HUMN', 'HIST', 'SOC', 'POLS', 'ART',
+        }
+        SOE_PREFIXES = {'MATH', 'PHYS', 'CHEM', 'BIOL', 'STAT'}
+        SOE_SPECIFIC  = {'ENGR 200'}
+
+        code = (code or '').strip().upper()
+
+        if code == 'GEN ED':
+            return 'gen_ed'
+        if not code:
+            return 'major'  # empty = free/technical elective
+
+        # Normalise "CODE XXXX OR CODE XXXX" → use first token pair
+        first_token = code.split()[0]
+
+        if code in SOE_SPECIFIC:
+            return 'soe'
+        if first_token in GEN_ED_PREFIXES:
+            return 'gen_ed'
+        if first_token in SOE_PREFIXES:
+            return 'soe'
+        return 'major'
+
+    def _calculate_category_requirements(self, courses, program_name):
+        """
+        Break completed/in-progress credits into three degree requirement categories:
+          1. General Education
+          2. School of Engineering (math, sciences, ENGR 200)
+          3. Major Requirements (program-specific technical courses + electives)
+
+        Required credit totals per category are derived dynamically from the
+        schedule stored in the flowchart.Course table.  If no schedule is loaded
+        a safe fallback is used.
+        """
+        from flowchart.models import Course as ScheduleCourse
+
+        # ── Build required-credit totals from the stored schedule ─────────────
+        req = {'gen_ed': 0, 'soe': 0, 'major': 0}
+        schedule_qs = ScheduleCourse.objects.all()
+        if schedule_qs.exists():
+            for sc in schedule_qs:
+                cat = self._classify_course_code(sc.code)
+                req[cat] += sc.credits
+        else:
+            # Fallback: CS 127 / CE 132 split
+            pn = program_name.lower()
+            if 'computer science' in pn or (' cs' in pn and 'engineering' not in pn):
+                req = {'gen_ed': 25, 'soe': 26, 'major': 76}
+            else:
+                req = {'gen_ed': 25, 'soe': 26, 'major': 81}
+
+        # ── Accumulate student transcript credits per category ─────────────────
+        totals = {
+            'gen_ed':  {'completed': 0.0, 'in_progress': 0.0},
+            'soe':     {'completed': 0.0, 'in_progress': 0.0},
+            'major':   {'completed': 0.0, 'in_progress': 0.0},
+        }
+
+        for course in courses:
+            code    = (course.get('course_code') or '').strip().upper()
+            credits = float(course.get('credits') or 0)
+            status  = course.get('status', '')
+            bucket  = self._classify_course_code(code)
+
+            if status == 'completed':
+                totals[bucket]['completed'] += credits
+            elif status == 'in_progress':
+                totals[bucket]['in_progress'] += credits
+
+        def _build(key, label):
+            comp     = round(totals[key]['completed'])
+            ip       = round(totals[key]['in_progress'])
+            required = req[key]
+            earned   = comp + ip
+            remaining = max(0, required - earned)
+            pct = min(100, round((earned / required * 100))) if required else 0
+            return {
+                'label': label,
+                'completed': comp,
+                'in_progress': ip,
+                'required': required,
+                'remaining': remaining,
+                'percent': pct,
+            }
+
+        return [
+            _build('gen_ed', 'General Education'),
+            _build('soe',    'School of Engineering'),
+            _build('major',  'Major Requirements'),
+        ]
+
     def _parse_academic_year(self, admitted_term):
         """Parse admitted term to get enrollment year."""
         if not admitted_term:
@@ -423,26 +542,28 @@ class SemesterTimelineView(generics.RetrieveAPIView):
         predicted_year = current_year if current_year else datetime.now().year
         
         if remaining_credits > 0:
-            # Determine which term can fit the remaining credits
+            # Map Fall/Spring to an absolute semester index for correct year/term math.
+            # Spring=0, Fall=1 within each calendar year.
+            # abs_index = year*2 + season_idx; adding N terms gives the exact target semester.
+            season_to_idx = {'Spring': 0, 'Fall': 1}
+            idx_to_season = {0: 'Spring', 1: 'Fall'}
+
+            # Determine number of future terms needed
             if remaining_credits <= term_credit_loads['Summer']:
                 future_terms_needed = 1
-                predicted_term = 'Summer'
-                predicted_year = current_year if current_year else predicted_year
-            elif remaining_credits <= term_credit_loads['Fall']:
-                future_terms_needed = 1
-                predicted_term = 'Fall'
-                predicted_year = current_year if current_year else predicted_year
             else:
-                # Calculate based on standard 15 credits per term (Fall/Spring)
                 future_terms_needed = int(remaining_credits // 15) + (1 if remaining_credits % 15 else 0)
-                # Alternate between Fall and Spring
-                if current_term == 'Fall':
-                    predicted_term = 'Spring'
-                else:
-                    predicted_term = 'Fall'
-                
-                # Calculate year based on number of terms
-                predicted_year = current_year + (future_terms_needed // 2) if current_year else predicted_year
+
+            if current_term and current_year:
+                # Normalise Summer -> Fall for indexing purposes (Summer isn't in Spring/Fall cycle)
+                base_term = current_term if current_term in season_to_idx else 'Fall'
+                abs_current = current_year * 2 + season_to_idx[base_term]
+                abs_target = abs_current + future_terms_needed
+                predicted_year = abs_target // 2
+                predicted_term = idx_to_season[abs_target % 2]
+            else:
+                predicted_term = 'Fall'
+                predicted_year = datetime.now().year + (future_terms_needed // 2)
         
         return {
             'predicted_graduation': f"{predicted_term} {predicted_year}",

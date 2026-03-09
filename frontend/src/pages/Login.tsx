@@ -99,16 +99,17 @@ const Login = () => {
     <div className="min-h-screen bg-background flex">
       {/* Left Panel - Branding */}
       <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-primary/20 via-background to-background" />
-        <div className="absolute top-0 right-0 w-96 h-96 bg-primary/10 rounded-full blur-3xl" />
-        <div className="absolute bottom-0 left-0 w-80 h-80 bg-blue-500/10 rounded-full blur-3xl" />
+        <div className="absolute inset-0" style={{ background: "linear-gradient(135deg, hsl(262 83% 20% / 0.25), hsl(240 15% 8% / 0.98) 70%, hsl(174 76% 15% / 0.15))" }} />
+        <div className="absolute top-0 right-0 w-96 h-96 rounded-full blur-3xl" style={{ background: "hsl(262 83% 68% / 0.12)" }} />
+        <div className="absolute bottom-0 left-0 w-80 h-80 rounded-full blur-3xl" style={{ background: "hsl(174 76% 46% / 0.08)" }} />
+        <div className="absolute top-1/3 left-1/4 w-48 h-48 rounded-full blur-2xl" style={{ background: "hsl(316 72% 62% / 0.06)" }} />
         
         <div className="relative z-10 flex flex-col justify-center px-16 py-12">
           <div className="flex items-center gap-3 mb-12">
-            <div className="p-3 rounded-xl bg-primary/20 border border-primary/30">
+            <div className="p-3 rounded-xl bg-gradient-to-br from-primary/30 to-accent/20 border border-primary/30 shadow-[0_0_24px_hsl(262_83%_68%/0.3)]">
               <GraduationCap className="w-8 h-8 text-primary" />
             </div>
-            <span className="text-3xl font-display font-bold text-foreground">ADVISE</span>
+            <span className="text-3xl font-display font-bold gradient-text">ADVISE</span>
           </div>
 
           <h1 className="text-5xl font-display font-bold text-foreground leading-tight mb-6">
@@ -124,10 +125,10 @@ const Login = () => {
             {features.map((feature, index) => (
               <div 
                 key={index} 
-                className="flex items-start gap-4 animate-fade-in"
+                className="flex items-start gap-4 animate-slide-in"
                 style={{ animationDelay: `${index * 150}ms` }}
               >
-                <div className="p-2 rounded-lg bg-secondary border border-border">
+                <div className="p-2.5 rounded-xl bg-gradient-to-br from-primary/20 to-accent/10 border border-primary/20">
                   <feature.icon className="w-5 h-5 text-primary" />
                 </div>
                 <div>
@@ -145,10 +146,10 @@ const Login = () => {
         <div className="w-full max-w-md">
           {/* Mobile Logo */}
           <div className="lg:hidden flex items-center justify-center gap-3 mb-8">
-            <div className="p-3 rounded-xl bg-primary/20 border border-primary/30">
+            <div className="p-3 rounded-xl bg-gradient-to-br from-primary/30 to-accent/20 border border-primary/30 shadow-[0_0_20px_hsl(262_83%_68%/0.25)]">
               <GraduationCap className="w-8 h-8 text-primary" />
             </div>
-            <span className="text-2xl font-display font-bold text-foreground">ADVISE</span>
+            <span className="text-2xl font-display font-bold gradient-text">ADVISE</span>
           </div>
 
           <div className="glass-card p-8">
