@@ -353,6 +353,10 @@ const ManagerDashboard = () => {
   const [programForm, setProgramForm] = useState({ code: "", name: "" });
   const [addingProgram, setAddingProgram] = useState(false);
 
+  // Load Prerequisites & Corequisites
+  const [loadingPrereqs, setLoadingPrereqs] = useState(false);
+  const [prereqResult, setPrereqResult] = useState<{ message: string; prereqs_created: number; coreqs_created: number } | null>(null);
+
   const handleCreateAdvisor = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreatingAdvisor(true);
@@ -429,6 +433,28 @@ const ManagerDashboard = () => {
       toast.error("Network error", { description: String(err) });
     } finally {
       setAddingProgram(false);
+    }
+  };
+
+  const handleLoadPrereqs = async () => {
+    setLoadingPrereqs(true);
+    setPrereqResult(null);
+    try {
+      const res = await fetch(`${API}/load-prereqs/`, {
+        method: "POST",
+        headers: authHeaders(),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setPrereqResult(data);
+        toast.success("Done", { description: data.message });
+      } else {
+        toast.error("Error", { description: data.error || "Failed to load prerequisites." });
+      }
+    } catch (err) {
+      toast.error("Network error", { description: String(err) });
+    } finally {
+      setLoadingPrereqs(false);
     }
   };
 
@@ -1722,6 +1748,7 @@ const ManagerDashboard = () => {
                 <SelectItem value="advisor">Create Advisor Account</SelectItem>
                 <SelectItem value="schedule">Upload Schedule File</SelectItem>
                 <SelectItem value="program">Add / Update Program</SelectItem>
+                <SelectItem value="prereqs">Load Prerequisites &amp; Corequisites</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -2023,6 +2050,47 @@ const ManagerDashboard = () => {
                 )}
               </button>
             </form>
+          </div>
+          )}
+
+          {/* ── Section D: Load Prerequisites & Corequisites ───────────── */}
+          {manageSection === "prereqs" && (
+          <div className="glass rounded-2xl border border-slate-800/60 p-6">
+            <SectionTitle icon={BookOpen} title="Load Prerequisites &amp; Corequisites" />
+            <p className="text-slate-400 text-sm mb-5">
+              Reads <span className="text-white font-medium">COURSE DESCRIPTIONS.docx</span> and
+              rebuilds all prerequisite and corequisite arrows in the database.
+              This is the same as running <code className="text-red-400 text-xs bg-slate-800 px-1 py-0.5 rounded">load_all_prereqs_coreqs.py</code> from the terminal.
+            </p>
+            <p className="text-slate-500 text-xs mb-1">When to use this:</p>
+            <ul className="text-slate-400 text-xs list-disc list-inside mb-6 space-y-1">
+              <li>After uploading a new schedule (if auto-load failed or was skipped)</li>
+              <li>After pulling new code when COURSE DESCRIPTIONS.docx was updated</li>
+              <li>Any time course-flow arrows are missing</li>
+            </ul>
+
+            {prereqResult && (
+              <div className="mb-5 p-4 rounded-lg bg-emerald-950/40 border border-emerald-800/40 text-sm">
+                <p className="text-emerald-400 font-medium mb-1">✅ Loaded successfully</p>
+                <p className="text-slate-300">{prereqResult.prereqs_created} prerequisite records</p>
+                <p className="text-slate-300">{prereqResult.coreqs_created} corequisite records</p>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleLoadPrereqs}
+              disabled={loadingPrereqs}
+              className="flex items-center gap-2 px-5 py-2.5 bg-red-700 hover:bg-red-600
+                         disabled:opacity-50 text-white rounded-lg text-sm font-medium
+                         transition-colors"
+            >
+              {loadingPrereqs ? (
+                <><Loader2 className="w-4 h-4 animate-spin" /> Loading… (this may take a moment)</>
+              ) : (
+                <><BookOpen className="w-4 h-4" /> Run Prereq / Coreq Loader</>
+              )}
+            </button>
           </div>
           )}
 

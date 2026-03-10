@@ -920,3 +920,49 @@ def manager_add_program(request):
         },
         status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
     )
+
+
+# Manage Tab — Endpoint 4: Manually Load Prerequisites & Corequisites
+# ─────────────────────────────────────────────────────────────────────────────
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsManagerPermission])
+def manager_load_prereqs(request):
+    """
+    Trigger the prereq/coreq loader manually.
+    Equivalent to running load_all_prereqs_coreqs.py from the terminal.
+
+    Reads _streamlit_prototypes/data/COURSE DESCRIPTIONS.docx and
+    (re)builds all CoursePrerequisite + CourseCorequisite records.
+    """
+    try:
+        from flowchart.prereq_loader import load_prereqs_coreqs_from_docx
+        stats = load_prereqs_coreqs_from_docx()
+    except Exception as exc:
+        return Response(
+            {'error': f'Prereq loader raised an unexpected error: {str(exc)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+    if not stats.get('success'):
+        return Response(
+            {'error': stats.get('error', 'Unknown error')},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    return Response(
+        {
+            'message': (
+                f'Prerequisites & corequisites loaded successfully. '
+                f'{stats["prereqs_created"]} prerequisite records, '
+                f'{stats["coreqs_created"]} corequisite records created.'
+                + (f' ({stats["placeholder_courses_created"]} placeholder course(s) added.)' if stats['placeholder_courses_created'] else '')
+                + (f' ({stats["coreqs_skipped"]} corequisite(s) skipped — course not in DB.)' if stats['coreqs_skipped'] else '')
+            ),
+            'prereqs_created': stats['prereqs_created'],
+            'coreqs_created': stats['coreqs_created'],
+            'placeholder_courses_created': stats['placeholder_courses_created'],
+            'coreqs_skipped': stats['coreqs_skipped'],
+        },
+        status=status.HTTP_200_OK
+    )
