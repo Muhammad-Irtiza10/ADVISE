@@ -115,6 +115,37 @@ def get_gpa_data(request):
                 term = course.get('term', 'Unknown')
                 courses_by_term[term].append(course)
         
+        # Calculate ALL completed credits (including P/S/NP grades that don't count toward GPA)
+        all_completed_credits = 0.0
+        for course in rows:
+            if isinstance(course, dict) and course.get('status', '').lower() == 'completed':
+                try:
+                    all_completed_credits += float(course.get('credits', 0))
+                except (ValueError, TypeError):
+                    pass
+
+        # Get total_credits_required from DegreeRequirements based on user's program
+        from graduation.models import DegreeRequirements
+        total_credits_required = 127  # fallback default
+        try:
+            major_code = None
+            if hasattr(request.user, 'program') and request.user.program:
+                major_code = request.user.program.code
+            else:
+                pn = (transcript.program_name or '').lower()
+                if 'computer engineering' in pn:
+                    major_code = 'CE'
+                elif 'computer science' in pn:
+                    major_code = 'CS'
+                elif 'software engineering' in pn:
+                    major_code = 'SE'
+            if major_code:
+                dr = DegreeRequirements.objects.filter(major=major_code).first()
+                if dr:
+                    total_credits_required = dr.total_credits_required
+        except Exception:
+            pass
+
         # Calculate current CGPA from completed courses
         completed_courses = []
         for course in rows:
@@ -179,8 +210,8 @@ def get_gpa_data(request):
         
         response_data = {
             'current_cgpa': round(cgpa, 2),
-            'earned_credits': earned_credits,
-            'total_credits_required': 127,  # Standard for most programs
+            'earned_credits': all_completed_credits,
+            'total_credits_required': total_credits_required,
             'in_progress_courses': in_progress_courses,
             'completed_courses': completed_courses,
             'semester_gpas': semester_gpas
