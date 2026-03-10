@@ -932,12 +932,26 @@ def manager_load_prereqs(request):
     Trigger the prereq/coreq loader manually.
     Equivalent to running load_all_prereqs_coreqs.py from the terminal.
 
-    Reads _streamlit_prototypes/data/COURSE DESCRIPTIONS.docx and
-    (re)builds all CoursePrerequisite + CourseCorequisite records.
+    Accepts an optional multipart file upload:
+        docx_file   file  optional  COURSE DESCRIPTIONS.docx
+
+    When docx_file is provided the uploaded bytes are used directly —
+    no file needs to exist on the server's filesystem.
+    When omitted the server falls back to the on-disk path
+    (_streamlit_prototypes/data/COURSE DESCRIPTIONS.docx).
     """
+    docx_file = request.FILES.get('docx_file')
+    file_bytes = docx_file.read() if docx_file else None
+
+    if docx_file and not docx_file.name.lower().endswith('.docx'):
+        return Response(
+            {'error': 'File must be a .docx file.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
     try:
         from flowchart.prereq_loader import load_prereqs_coreqs_from_docx
-        stats = load_prereqs_coreqs_from_docx()
+        stats = load_prereqs_coreqs_from_docx(file_bytes=file_bytes)
     except Exception as exc:
         return Response(
             {'error': f'Prereq loader raised an unexpected error: {str(exc)}'},

@@ -355,6 +355,7 @@ const ManagerDashboard = () => {
 
   // Load Prerequisites & Corequisites
   const [loadingPrereqs, setLoadingPrereqs] = useState(false);
+  const [prereqFile, setPrereqFile] = useState<File | null>(null);
   const [prereqResult, setPrereqResult] = useState<{ message: string; prereqs_created: number; coreqs_created: number } | null>(null);
 
   const handleCreateAdvisor = async (e: React.FormEvent) => {
@@ -436,17 +437,23 @@ const ManagerDashboard = () => {
     }
   };
 
-  const handleLoadPrereqs = async () => {
+  const handleLoadPrereqs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!prereqFile) { toast.error("Please select COURSE DESCRIPTIONS.docx."); return; }
     setLoadingPrereqs(true);
     setPrereqResult(null);
     try {
+      const fd = new FormData();
+      fd.append("docx_file", prereqFile);
       const res = await fetch(`${API}/load-prereqs/`, {
         method: "POST",
-        headers: authHeaders(),
+        headers: { Authorization: `Bearer ${localStorage.getItem("access_token") || ""}` },
+        body: fd,
       });
       const data = await res.json();
       if (res.ok) {
         setPrereqResult(data);
+        setPrereqFile(null);
         toast.success("Done", { description: data.message });
       } else {
         toast.error("Error", { description: data.error || "Failed to load prerequisites." });
@@ -2058,15 +2065,17 @@ const ManagerDashboard = () => {
           <div className="glass rounded-2xl border border-slate-800/60 p-6">
             <SectionTitle icon={BookOpen} title="Load Prerequisites &amp; Corequisites" />
             <p className="text-slate-400 text-sm mb-5">
-              Reads <span className="text-white font-medium">COURSE DESCRIPTIONS.docx</span> and
-              rebuilds all prerequisite and corequisite arrows in the database.
-              This is the same as running <code className="text-red-400 text-xs bg-slate-800 px-1 py-0.5 rounded">load_all_prereqs_coreqs.py</code> from the terminal.
+              Upload <span className="text-white font-medium">COURSE DESCRIPTIONS.docx</span> to
+              rebuild all prerequisite and corequisite arrows in the database.
+              This is the same as running{" "}
+              <code className="text-red-400 text-xs bg-slate-800 px-1 py-0.5 rounded">load_all_prereqs_coreqs.py</code>{" "}
+              from the terminal — but the file is sent directly, no server path needed.
             </p>
             <p className="text-slate-500 text-xs mb-1">When to use this:</p>
             <ul className="text-slate-400 text-xs list-disc list-inside mb-6 space-y-1">
               <li>After uploading a new schedule (if auto-load failed or was skipped)</li>
-              <li>After pulling new code when COURSE DESCRIPTIONS.docx was updated</li>
               <li>Any time course-flow arrows are missing</li>
+              <li>After COURSE DESCRIPTIONS.docx is updated with new courses</li>
             </ul>
 
             {prereqResult && (
@@ -2077,20 +2086,41 @@ const ManagerDashboard = () => {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={handleLoadPrereqs}
-              disabled={loadingPrereqs}
-              className="flex items-center gap-2 px-5 py-2.5 bg-red-700 hover:bg-red-600
-                         disabled:opacity-50 text-white rounded-lg text-sm font-medium
-                         transition-colors"
-            >
-              {loadingPrereqs ? (
-                <><Loader2 className="w-4 h-4 animate-spin" /> Loading… (this may take a moment)</>
-              ) : (
-                <><BookOpen className="w-4 h-4" /> Run Prereq / Coreq Loader</>
-              )}
-            </button>
+            <form onSubmit={handleLoadPrereqs} className="space-y-5">
+              <div>
+                <Label className="text-slate-300 text-xs mb-1.5 block">COURSE DESCRIPTIONS.docx *</Label>
+                <label
+                  className="flex items-center gap-3 w-full cursor-pointer
+                             bg-[#0d0203]/60 border border-dashed border-slate-700/60
+                             hover:border-red-700/50 rounded-lg px-4 py-5 transition-colors"
+                >
+                  <BookOpen className="w-5 h-5 text-slate-400 flex-shrink-0" />
+                  <span className="text-sm text-slate-400">
+                    {prereqFile ? prereqFile.name : "Click to choose COURSE DESCRIPTIONS.docx…"}
+                  </span>
+                  <input
+                    type="file"
+                    accept=".docx"
+                    className="hidden"
+                    onChange={(e) => { setPrereqFile(e.target.files?.[0] ?? null); setPrereqResult(null); }}
+                  />
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loadingPrereqs || !prereqFile}
+                className="flex items-center gap-2 px-5 py-2.5 bg-red-700 hover:bg-red-600
+                           disabled:opacity-50 text-white rounded-lg text-sm font-medium
+                           transition-colors"
+              >
+                {loadingPrereqs ? (
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Loading… (this may take a moment)</>
+                ) : (
+                  <><BookOpen className="w-4 h-4" /> Run Prereq / Coreq Loader</>
+                )}
+              </button>
+            </form>
           </div>
           )}
 

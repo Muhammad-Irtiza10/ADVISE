@@ -6,26 +6,25 @@ Called automatically:
   • After every schedule upload via the Manager Dashboard
   • After every schedule save in Django Admin
 
+Can also be triggered manually with uploaded file bytes (Manager Dashboard).
+
 Returns a stats dict so callers can surface results to the user.
 """
 
 import os
+import tempfile
 from django.db import transaction
 
 
-def load_prereqs_coreqs_from_docx():
+def load_prereqs_coreqs_from_docx(file_bytes: bytes = None):
     """
-    Load (or reload) all CoursePrerequisite and CourseCorequisite records
-    from COURSE DESCRIPTIONS.docx.
+    Load (or reload) all CoursePrerequisite and CourseCorequisite records.
 
-    Steps:
-      1. Locate COURSE DESCRIPTIONS.docx  (workspace/_streamlit_prototypes/data/)
-      2. Extract prereq/coreq data with the existing management-command parser
-      3. Create placeholder Course rows for any code not yet in the DB
-      4. Delete ALL existing CoursePrerequisite / CourseCorequisite rows
-      5. Recreate them for every Course instance that has the matching code
-         (important: one schedule = one set of Course rows, so CSCI 215 in CS
-          and CSCI 215 in CE both need their own prereq records)
+    Args:
+        file_bytes: Raw bytes of COURSE DESCRIPTIONS.docx.  When supplied the
+                    file is processed directly from memory (no disk lookup).
+                    When None the function falls back to looking for the file
+                    at _streamlit_prototypes/data/COURSE DESCRIPTIONS.docx.
 
     Returns:
         dict with keys:
@@ -41,32 +40,45 @@ def load_prereqs_coreqs_from_docx():
     )
     from flowchart.models import Course, CoursePrerequisite, CourseCorequisite
 
-    # ── Locate DOCX ───────────────────────────────────────────────────────
-    module_dir = os.path.dirname(os.path.abspath(__file__))   # backend/flowchart/
-    backend_dir = os.path.dirname(module_dir)                  # backend/
-    root_dir = os.path.dirname(backend_dir)                    # workspace root
+    # ── Resolve DOCX path ─────────────────────────────────────────────────
+    _tmp_file = None  # keep reference so we can clean it up
 
-    docx_path = os.path.join(
-        root_dir, '_streamlit_prototypes', 'data', 'COURSE DESCRIPTIONS.docx'
-    )
+    if file_bytes is not None:
+        # Write to a named temp file so extract_prerequisites_corequisites
+        # (which expects a file path) can open it normally.
+        _tmp_file = tempfile.NamedTemporaryFile(suffix='.docx', delete=False)
+        _tmp_file.write(file_bytes)
+        _tmp_file.flush()
+        _tmp_file.close()
+        docx_path = _tmp_file.name
+    else:
+        # Fall back to the well-known on-disk location
+        module_dir = os.path.dirname(os.path.abspath(__file__))   # backend/flowchart/
+        backend_dir = os.path.dirname(module_dir)                  # backend/
+        root_dir = os.path.dirname(backend_dir)                    # workspace root
 
-    if not os.path.exists(docx_path):
-        return {
-            'success': False,
-            'error': (
-                'COURSE DESCRIPTIONS.docx not found. '
-                'Expected path: _streamlit_prototypes/data/COURSE DESCRIPTIONS.docx'
-            ),
-            'placeholder_courses_created': 0,
-            'prereqs_created': 0,
-            'coreqs_created': 0,
-            'coreqs_skipped': 0,
-        }
+        docx_path = os.path.join(
+            root_dir, '_streamlit_prototypes', 'data', 'COURSE DESCRIPTIONS.docx'
+        )
 
-    # ── Extract prereq/coreq data from DOCX ───────────────────────────────
+        if not os.path.exists(docx_path):
+            return {
+                'success': False,
+                'error': (
+                    'COURSE DESCRIPTIONS.docx not found. '
+                    'Expected path: _streamlit_prototypes/data/COURSE DESCRIPTIONS.docx'
+                ),
+                'placeholder_courses_created': 0,
+                'prereqs_created': 0,
+                'coreqs_created': 0,
+                'coreqs_skipped': 0,
+            }
+
+    # ── Extract prereq/coreq data from DOCX ──────────────────────────────
     try:
         course_data = extract_prerequisites_corequisites(docx_path)
     except Exception as exc:
+        _cleanup_tmp(_tmp_file)
         return {
             'success': False,
             'error': f'Failed to parse COURSE DESCRIPTIONS.docx: {exc}',
@@ -75,6 +87,8 @@ def load_prereqs_coreqs_from_docx():
             'coreqs_created': 0,
             'coreqs_skipped': 0,
         }
+    finally:
+        _cleanup_tmp(_tmp_file)
 
     with transaction.atomic():
         # ── Build multimap: code → [Course, ...] ──────────────────────────
@@ -149,3 +163,12 @@ def load_prereqs_coreqs_from_docx():
         'coreqs_created': coreq_count,
         'coreqs_skipped': coreq_skipped,
     }
+
+
+def _cleanup_tmp(tmp_file):
+    """Delete a NamedTemporaryFile safely (ignore errors if already gone)."""
+    if tmp_file is not None:
+        try:
+            os.unlink(tmp_file.name)
+        except OSError:
+            pass
