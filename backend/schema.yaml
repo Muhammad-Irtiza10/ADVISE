@@ -278,6 +278,46 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/advising/appointments/cancel/:
+    patch:
+      tags:
+        - advising
+      description: >-
+        Cancel an appointment by date and time — no appointment ID needed.
+        The student provides the date and time of the appointment they want to cancel,
+        and a reason. Use this instead of the ID-based cancel endpoint.
+      operationId: advising_appointments_cancel_by_datetime
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            type: object
+            required:
+              - date
+              - time
+              - reason
+            properties:
+              date:
+                type: string
+                description: Date of the appointment to cancel (YYYY-MM-DD, e.g. 2026-03-11)
+              time:
+                type: string
+                description: Time of the appointment to cancel (e.g. 11:45 AM or 11:45)
+              reason:
+                type: string
+                description: The reason for cancelling the appointment
+      responses:
+        '200':
+          description: Appointment cancelled successfully
+      x-ms-openai-data:
+        openai-enabled: true
+        operations:
+          - operationId: advising_appointments_cancel_by_datetime
+            x-ms-require-user-confirmation: false
+            description: >-
+              Cancel an appointment using the date and time. Never ask the student
+              for an appointment ID. Ask for date, time, and reason if not provided.
   /api/advising/appointments/{appointment_id}/cancel/:
     patch:
       operationId: advising_appointments_cancel_partial_update
@@ -293,6 +333,18 @@ paths:
       - advising
       security:
       - jwtAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reason
+              properties:
+                reason:
+                  type: string
+                  description: The reason for cancelling the appointment
       responses:
         '200':
           description: No response body
@@ -1006,6 +1058,36 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/graduation/degree-progress/:
+    get:
+      operationId: graduation_degree_progress_retrieve
+      description: |-
+        Get accurate degree progress broken down by requirement category.
+
+        IMPORTANT: Always call THIS endpoint (degree-progress) to show category
+        credit breakdowns such as General Education, School of Engineering,
+        and Major Requirements. The data is sourced from the official
+        DegreeRequirements configuration and is accurate.
+
+        Returns:
+        - major: the student's program code (e.g. "CE", "CS")
+        - total_credits_required: total credits required to graduate
+        - categories: list of objects, each with:
+            - title: category name (e.g. "General Education")
+            - earned: credits earned so far
+            - required: credits required for this category
+            - progress: percentage complete (0-100)
+
+        Use this endpoint whenever displaying degree category breakdowns.
+        Do NOT use the category_breakdown field from semester-timeline for
+        this purpose — it is inaccurate.
+      tags:
+      - graduation
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/graduation/semester-timeline/:
     get:
       operationId: graduation_semester_timeline_retrieve
@@ -1016,6 +1098,13 @@ paths:
         - Timeline of all semesters from enrollment to current
         - For each semester: courses, credits, GPA, status (completed/in-progress)
         - Enrollment information (admitted term, current term)
+        - credit_stats: contains total_required, completed, in_progress, remaining
+        - graduation_prediction: predicted graduation term
+
+        IMPORTANT: The response also contains a "category_breakdown" field, but
+        it is NOT accurate and must NOT be displayed to the user. To display
+        category credit breakdowns (General Education, School of Engineering,
+        Major Requirements), call /api/graduation/degree-progress/ instead.
       tags:
       - graduation
       security:

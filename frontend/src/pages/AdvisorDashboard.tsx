@@ -1403,7 +1403,7 @@ const AdvisorDashboard = () => {
               </div>
               <div className="grid grid-cols-7 gap-px bg-border rounded-lg overflow-hidden">
                 {Array.from({ length: calStartPad }).map((_, i) => (
-                  <div key={`pad-${i}`} className="min-h-[80px] bg-background/50" />
+                  <div key={`pad-${i}`} className="min-h-[120px] bg-background/50" />
                 ))}
                 {calDays.map((day) => {
                   const dayApts = getAptsForDay(day);
@@ -1411,7 +1411,7 @@ const AdvisorDashboard = () => {
                   return (
                     <div
                       key={day.toISOString()}
-                      className={`min-h-[80px] bg-card p-1 ${isToday ? "ring-2 ring-inset ring-primary" : ""}`}
+                      className={`min-h-[120px] bg-card p-1 ${isToday ? "ring-2 ring-inset ring-primary" : ""}`}
                     >
                       <p className={`text-xs font-medium mb-0.5 ${isToday ? "text-primary" : "text-muted-foreground"}`}>
                         {format(day, "d")}
@@ -1421,7 +1421,13 @@ const AdvisorDashboard = () => {
                           <div
                             key={apt.id}
                             className={`${CAL_COLOR[apt.status] || "bg-gray-400"} text-white rounded px-1 text-[10px] truncate cursor-pointer hover:opacity-80`}
-                            title={`${fmtTime(apt.time)} — ${apt.student_name} (${apt.status})`}
+                            title={`${fmtTime(apt.time)} — ${apt.student_name} (${
+                              apt.status === "cancelled"
+                                ? apt.rejection_reason?.startsWith("Advisor Cancelled:")
+                                  ? "Cancelled by Advisor"
+                                  : "Cancelled by Student"
+                                : apt.status
+                            })`}
                             onClick={() => { setSelectedAppointment(apt); setShowDetailsDialog(true); }}
                           >
                             {fmtTime(apt.time)} {apt.student_name.split(" ")[0]}
