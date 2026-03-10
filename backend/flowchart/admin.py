@@ -65,7 +65,26 @@ class ScheduleAdmin(admin.ModelAdmin):
                     request,
                     f'✅ Schedule parsed successfully! Created: {created_count} courses, Found existing: {updated_count} courses'
                 )
-                
+
+                # ── Auto-load prerequisites/corequisites ─────────────────
+                try:
+                    from flowchart.prereq_loader import load_prereqs_coreqs_from_docx
+                    prereq_stats = load_prereqs_coreqs_from_docx()
+                    if prereq_stats.get('success'):
+                        messages.info(
+                            request,
+                            f'🔗 Prerequisites/corequisites auto-loaded: '
+                            f'{prereq_stats["prereqs_created"]} prereq records, '
+                            f'{prereq_stats["coreqs_created"]} coreq records.'
+                        )
+                    else:
+                        messages.warning(
+                            request,
+                            f'⚠️ Prereq auto-load skipped: {prereq_stats.get("error", "unknown error")}'
+                        )
+                except Exception as prereq_exc:
+                    messages.warning(request, f'⚠️ Prereq auto-load failed: {str(prereq_exc)}')
+
             except Exception as e:
                 messages.error(
                     request,

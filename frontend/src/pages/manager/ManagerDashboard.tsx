@@ -346,6 +346,18 @@ const ManagerDashboard = () => {
   const [schedFile, setSchedFile] = useState<File | null>(null);
   const [uploadingSchedule, setUploadingSchedule] = useState(false);
 
+  // Manage tab — which sub-section is visible
+  const [manageSection, setManageSection] = useState("advisor");
+
+  // Add / Update Program
+  const [programForm, setProgramForm] = useState({ code: "", name: "" });
+  const [addingProgram, setAddingProgram] = useState(false);
+
+  // Load Prerequisites & Corequisites
+  const [loadingPrereqs, setLoadingPrereqs] = useState(false);
+  const [prereqFile, setPrereqFile] = useState<File | null>(null);
+  const [prereqResult, setPrereqResult] = useState<{ message: string; prereqs_created: number; coreqs_created: number } | null>(null);
+
   const handleCreateAdvisor = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreatingAdvisor(true);
@@ -399,6 +411,57 @@ const ManagerDashboard = () => {
       toast.error("Network error", { description: String(err) });
     } finally {
       setUploadingSchedule(false);
+    }
+  };
+
+  const handleAddProgram = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAddingProgram(true);
+    try {
+      const res = await fetch(`${API}/add-program/`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ code: programForm.code.toUpperCase(), name: programForm.name }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        toast.success("Program Saved", { description: data.message });
+        setProgramForm({ code: "", name: "" });
+      } else {
+        toast.error("Error", { description: data.error || "Failed to save program." });
+      }
+    } catch (err) {
+      toast.error("Network error", { description: String(err) });
+    } finally {
+      setAddingProgram(false);
+    }
+  };
+
+  const handleLoadPrereqs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!prereqFile) { toast.error("Please select COURSE DESCRIPTIONS.docx."); return; }
+    setLoadingPrereqs(true);
+    setPrereqResult(null);
+    try {
+      const fd = new FormData();
+      fd.append("docx_file", prereqFile);
+      const res = await fetch(`${API}/load-prereqs/`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${localStorage.getItem("access_token") || ""}` },
+        body: fd,
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setPrereqResult(data);
+        setPrereqFile(null);
+        toast.success("Done", { description: data.message });
+      } else {
+        toast.error("Error", { description: data.error || "Failed to load prerequisites." });
+      }
+    } catch (err) {
+      toast.error("Network error", { description: String(err) });
+    } finally {
+      setLoadingPrereqs(false);
     }
   };
 
@@ -1677,9 +1740,28 @@ const ManagerDashboard = () => {
         {/* ══════════════════════════════════════════════════════════════════
             TAB 6 — MANAGE
             ══════════════════════════════════════════════════════════════════ */}
-        <TabsContent value="manage" className="space-y-8">
+        <TabsContent value="manage" className="space-y-6">
+
+          {/* ── Section selector dropdown ────────────────────────────────── */}
+          <div className="glass rounded-2xl border border-slate-800/60 p-5">
+            <Label className="text-slate-300 text-xs mb-2 block flex items-center gap-1.5">
+              <ChevronDown className="w-3.5 h-3.5" /> What would you like to do?
+            </Label>
+            <Select value={manageSection} onValueChange={setManageSection}>
+              <SelectTrigger className="bg-[#0d0203]/60 border-slate-700/60 text-white text-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="advisor">Create Advisor Account</SelectItem>
+                <SelectItem value="schedule">Upload Schedule File</SelectItem>
+                <SelectItem value="program">Add / Update Program</SelectItem>
+                <SelectItem value="prereqs">Load Prerequisites &amp; Corequisites</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
           {/* ── Section A: Create Advisor ────────────────────────────────── */}
+          {manageSection === "advisor" && (
           <div className="glass rounded-2xl border border-slate-800/60 p-6">
             <SectionTitle icon={UserPlus} title="Create Advisor Account" />
             <p className="text-slate-400 text-sm mb-5">
@@ -1839,8 +1921,10 @@ const ManagerDashboard = () => {
               </button>
             </form>
           </div>
+          )}
 
           {/* ── Section B: Upload Schedule File ──────────────────────────── */}
+          {manageSection === "schedule" && (
           <div className="glass rounded-2xl border border-slate-800/60 p-6">
             <SectionTitle icon={Upload} title="Upload Schedule File" />
             <p className="text-slate-400 text-sm mb-5">
@@ -1917,6 +2001,128 @@ const ManagerDashboard = () => {
               </button>
             </form>
           </div>
+          )}
+
+          {/* ── Section C: Add / Update Program ─────────────────────── */}
+          {manageSection === "program" && (
+          <div className="glass rounded-2xl border border-slate-800/60 p-6">
+            <SectionTitle icon={GraduationCap} title="Add / Update Program" />
+            <p className="text-slate-400 text-sm mb-5">
+              Add a new academic program or update an existing one. Programs link
+              students to their degree plans and course flowcharts.
+            </p>
+
+            <form onSubmit={handleAddProgram} className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <Label className="text-slate-300 text-xs mb-1.5 block">Program Code *</Label>
+                  <input
+                    required
+                    value={programForm.code}
+                    onChange={(e) => setProgramForm({ ...programForm, code: e.target.value.toUpperCase() })}
+                    placeholder="e.g. CS, CE, SE"
+                    maxLength={10}
+                    className="w-full bg-[#0d0203]/60 border border-slate-700/60 text-white
+                               rounded-lg px-3 py-2 text-sm focus:outline-none
+                               focus:border-red-700/60 placeholder:text-slate-600"
+                  />
+                  <p className="text-xs text-slate-600 mt-1">Short unique code, max 10 chars — stored uppercase</p>
+                </div>
+                <div>
+                  <Label className="text-slate-300 text-xs mb-1.5 block">Program Full Name *</Label>
+                  <input
+                    required
+                    value={programForm.name}
+                    onChange={(e) => setProgramForm({ ...programForm, name: e.target.value })}
+                    placeholder="e.g. Computer Science"
+                    maxLength={100}
+                    className="w-full bg-[#0d0203]/60 border border-slate-700/60 text-white
+                               rounded-lg px-3 py-2 text-sm focus:outline-none
+                               focus:border-red-700/60 placeholder:text-slate-600"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={addingProgram}
+                className="flex items-center gap-2 px-5 py-2.5 bg-red-700 hover:bg-red-600
+                           disabled:opacity-50 text-white rounded-lg text-sm font-medium
+                           transition-colors"
+              >
+                {addingProgram ? (
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Saving Program…</>
+                ) : (
+                  <><GraduationCap className="w-4 h-4" /> Save Program</>
+                )}
+              </button>
+            </form>
+          </div>
+          )}
+
+          {/* ── Section D: Load Prerequisites & Corequisites ───────────── */}
+          {manageSection === "prereqs" && (
+          <div className="glass rounded-2xl border border-slate-800/60 p-6">
+            <SectionTitle icon={BookOpen} title="Load Prerequisites &amp; Corequisites" />
+            <p className="text-slate-400 text-sm mb-5">
+              Upload <span className="text-white font-medium">COURSE DESCRIPTIONS.docx</span> to
+              rebuild all prerequisite and corequisite arrows in the database.
+              This is the same as running{" "}
+              <code className="text-red-400 text-xs bg-slate-800 px-1 py-0.5 rounded">load_all_prereqs_coreqs.py</code>{" "}
+              from the terminal — but the file is sent directly, no server path needed.
+            </p>
+            <p className="text-slate-500 text-xs mb-1">When to use this:</p>
+            <ul className="text-slate-400 text-xs list-disc list-inside mb-6 space-y-1">
+              <li>After uploading a new schedule (if auto-load failed or was skipped)</li>
+              <li>Any time course-flow arrows are missing</li>
+              <li>After COURSE DESCRIPTIONS.docx is updated with new courses</li>
+            </ul>
+
+            {prereqResult && (
+              <div className="mb-5 p-4 rounded-lg bg-emerald-950/40 border border-emerald-800/40 text-sm">
+                <p className="text-emerald-400 font-medium mb-1">✅ Loaded successfully</p>
+                <p className="text-slate-300">{prereqResult.prereqs_created} prerequisite records</p>
+                <p className="text-slate-300">{prereqResult.coreqs_created} corequisite records</p>
+              </div>
+            )}
+
+            <form onSubmit={handleLoadPrereqs} className="space-y-5">
+              <div>
+                <Label className="text-slate-300 text-xs mb-1.5 block">COURSE DESCRIPTIONS.docx *</Label>
+                <label
+                  className="flex items-center gap-3 w-full cursor-pointer
+                             bg-[#0d0203]/60 border border-dashed border-slate-700/60
+                             hover:border-red-700/50 rounded-lg px-4 py-5 transition-colors"
+                >
+                  <BookOpen className="w-5 h-5 text-slate-400 flex-shrink-0" />
+                  <span className="text-sm text-slate-400">
+                    {prereqFile ? prereqFile.name : "Click to choose COURSE DESCRIPTIONS.docx…"}
+                  </span>
+                  <input
+                    type="file"
+                    accept=".docx"
+                    className="hidden"
+                    onChange={(e) => { setPrereqFile(e.target.files?.[0] ?? null); setPrereqResult(null); }}
+                  />
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loadingPrereqs || !prereqFile}
+                className="flex items-center gap-2 px-5 py-2.5 bg-red-700 hover:bg-red-600
+                           disabled:opacity-50 text-white rounded-lg text-sm font-medium
+                           transition-colors"
+              >
+                {loadingPrereqs ? (
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Loading… (this may take a moment)</>
+                ) : (
+                  <><BookOpen className="w-4 h-4" /> Run Prereq / Coreq Loader</>
+                )}
+              </button>
+            </form>
+          </div>
+          )}
 
         </TabsContent>
       </Tabs>

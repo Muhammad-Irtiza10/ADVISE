@@ -823,11 +823,28 @@ def manager_upload_schedule(request):
             else:
                 existing_count += 1
 
+        # ── Auto-load prerequisites/corequisites ─────────────────────────
+        prereq_msg = ''
+        try:
+            from flowchart.prereq_loader import load_prereqs_coreqs_from_docx
+            prereq_stats = load_prereqs_coreqs_from_docx()
+            if prereq_stats.get('success'):
+                prereq_msg = (
+                    f' Prerequisites/corequisites auto-loaded: '
+                    f'{prereq_stats["prereqs_created"]} prereq records, '
+                    f'{prereq_stats["coreqs_created"]} coreq records.'
+                )
+            else:
+                prereq_msg = f' (Prereq auto-load skipped: {prereq_stats.get("error", "COURSE DESCRIPTIONS.docx not found")})'
+        except Exception as prereq_exc:
+            prereq_msg = f' (Prereq auto-load failed: {str(prereq_exc)})'
+
         return Response(
             {
                 'message': (
                     f'Schedule uploaded and parsed successfully. '
                     f'{created_count} new courses added, {existing_count} already existed.'
+                    f'{prereq_msg}'
                 ),
                 'schedule_id': schedule_obj.id,
                 'created': created,
@@ -847,3 +864,119 @@ def manager_upload_schedule(request):
             },
             status=status.HTTP_200_OK
         )
+
+
+# Manage Tab — Endpoint 3: Add / Update Program
+# ─────────────────────────────────────────────────────────────────────────────
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated, IsManagerPermission])
+def manager_add_program(request):
+    """
+    GET  — Return all existing programs.
+    POST — Create or update a Program record.
+
+    JSON body:
+        code  str  required  e.g. "CS", "CE", "SE"   (max 10 chars, stored uppercase)
+        name  str  required  e.g. "Computer Science"  (max 100 chars)
+    """
+    from accounts.models import Program
+
+    if request.method == 'GET':
+        programs = list(Program.objects.values('code', 'name').order_by('code'))
+        return Response({'programs': programs}, status=status.HTTP_200_OK)
+
+    # ── POST — create / update ────────────────────────────────────────────
+    code = (request.data.get('code') or '').strip().upper()
+    name = (request.data.get('name') or '').strip()
+
+    if not code:
+        return Response(
+            {'error': 'code is required (e.g. CS, CE, SE).'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    if len(code) > 10:
+        return Response(
+            {'error': 'code must be 10 characters or fewer.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    if not name:
+        return Response(
+            {'error': 'name is required (e.g. Computer Science).'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    program, created = Program.objects.update_or_create(
+        code=code,
+        defaults={'name': name},
+    )
+
+    return Response(
+        {
+            'message': f'Program {"created" if created else "updated"}: {name} ({code})',
+            'code': program.code,
+            'name': program.name,
+            'created': created,
+        },
+        status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+    )
+
+
+# Manage Tab — Endpoint 4: Manually Load Prerequisites & Corequisites
+# ─────────────────────────────────────────────────────────────────────────────
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsManagerPermission])
+def manager_load_prereqs(request):
+    """
+    Trigger the prereq/coreq loader manually.
+    Equivalent to running load_all_prereqs_coreqs.py from the terminal.
+
+    Accepts an optional multipart file upload:
+        docx_file   file  optional  COURSE DESCRIPTIONS.docx
+
+    When docx_file is provided the uploaded bytes are used directly —
+    no file needs to exist on the server's filesystem.
+    When omitted the server falls back to the on-disk path
+    (_streamlit_prototypes/data/COURSE DESCRIPTIONS.docx).
+    """
+    docx_file = request.FILES.get('docx_file')
+    file_bytes = docx_file.read() if docx_file else None
+
+    if docx_file and not docx_file.name.lower().endswith('.docx'):
+        return Response(
+            {'error': 'File must be a .docx file.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    try:
+        from flowchart.prereq_loader import load_prereqs_coreqs_from_docx
+        stats = load_prereqs_coreqs_from_docx(file_bytes=file_bytes)
+    except Exception as exc:
+        return Response(
+            {'error': f'Prereq loader raised an unexpected error: {str(exc)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+    if not stats.get('success'):
+        return Response(
+            {'error': stats.get('error', 'Unknown error')},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    return Response(
+        {
+            'message': (
+                f'Prerequisites & corequisites loaded successfully. '
+                f'{stats["prereqs_created"]} prerequisite records, '
+                f'{stats["coreqs_created"]} corequisite records created.'
+                + (f' ({stats["placeholder_courses_created"]} placeholder course(s) added.)' if stats['placeholder_courses_created'] else '')
+                + (f' ({stats["coreqs_skipped"]} corequisite(s) skipped — course not in DB.)' if stats['coreqs_skipped'] else '')
+            ),
+            'prereqs_created': stats['prereqs_created'],
+            'coreqs_created': stats['coreqs_created'],
+            'placeholder_courses_created': stats['placeholder_courses_created'],
+            'coreqs_skipped': stats['coreqs_skipped'],
+        },
+        status=status.HTTP_200_OK
+    )
