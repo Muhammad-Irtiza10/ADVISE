@@ -749,7 +749,7 @@ const AdvisorBooking = () => {
   today.setHours(0, 0, 0, 0);
 
   const upcomingAppointments = appointments
-    .filter((a) => ["pending", "confirmed", "reschedule_pending"].includes(a.status))
+    .filter((a) => a.status === "confirmed")
     .filter((a) => new Date(a.date) >= today)
     .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
 
@@ -771,7 +771,10 @@ const AdvisorBooking = () => {
   })();
 
   const getAppointmentsForDay = (date: Date) =>
-    appointments.filter((a) => isSameDay(parseISO(a.date), date));
+    appointments.filter((a) => {
+      if (["pending", "reschedule_pending"].includes(a.status) && new Date() >= new Date(`${a.date}T${a.time}`)) return false;
+      return isSameDay(parseISO(a.date), date);
+    });
 
   const getCalColor = (apt: { status: string; date: string; time: string }) => {
     if (apt.status === "confirmed" && new Date() >= new Date(`${apt.date}T${apt.time}`))

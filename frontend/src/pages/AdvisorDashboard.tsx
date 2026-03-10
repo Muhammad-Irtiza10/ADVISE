@@ -422,8 +422,10 @@ const AdvisorDashboard = () => {
   // ─────────────────────────────────────────────────────────────────────────
 
   const todayStr = new Date().toISOString().split("T")[0];
+  const isPastTime = (apt: Appointment) => new Date() >= new Date(`${apt.date}T${apt.time}`);
+
   const pendingCount = appointments.filter((a) =>
-    ["pending", "reschedule_pending"].includes(a.status) && a.date >= todayStr
+    ["pending", "reschedule_pending"].includes(a.status) && !isPastTime(a)
   ).length;
   const todayCount = appointments.filter(
     (a) => a.date === todayStr && a.status === "confirmed"
@@ -432,15 +434,13 @@ const AdvisorDashboard = () => {
     (a) => a.status === "pending_attendance"
   ).length;
 
-  // Requests tab: always scoped to pending / reschedule_pending only, and not past their date
+  // Requests tab: only pending/reschedule_pending where the appointment datetime has not yet passed
   const pendingRequests = appointments.filter((a) =>
-    ["pending", "reschedule_pending"].includes(a.status) && a.date >= todayStr
+    ["pending", "reschedule_pending"].includes(a.status) && !isPastTime(a)
   );
   const filteredRequests = filterStatus && filterStatus !== "all"
     ? pendingRequests.filter((a) => a.status === filterStatus)
     : pendingRequests;
-
-  const isPastTime = (apt: Appointment) => new Date() >= new Date(`${apt.date}T${apt.time}`);
 
   const upcomingConfirmed = appointments
     .filter((a) => a.status === "confirmed" && !isPastTime(a))
@@ -468,7 +468,10 @@ const AdvisorDashboard = () => {
   });
   const calStartPad = (getDay(startOfMonth(calMonth)) + 6) % 7;
   const getAptsForDay = (d: Date) =>
-    appointments.filter((a) => isSameDay(parseISO(a.date), d));
+    appointments.filter((a) => {
+      if (["pending", "reschedule_pending"].includes(a.status) && isPastTime(a)) return false;
+      return isSameDay(parseISO(a.date), d);
+    });
 
   const newLeaveDays =
     leaveStart && leaveEnd
