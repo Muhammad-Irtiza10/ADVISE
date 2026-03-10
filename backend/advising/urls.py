@@ -19,6 +19,7 @@ urlpatterns = [
     path('manager/students/', views_manager.manager_students_list, name='manager-students-list'),
     path('manager/create-advisor/', views_manager.manager_create_advisor, name='manager-create-advisor'),
     path('manager/upload-schedule/', views_manager.manager_upload_schedule, name='manager-upload-schedule'),
+    path('manager/add-program/', views_manager.manager_add_program, name='manager-add-program'),
 
 
     # ── Student Endpoints ──────────────────────────────────────────────────
