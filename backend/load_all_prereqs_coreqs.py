@@ -48,27 +48,23 @@ def main():
     print(f"✅ Found {len(course_data)} courses in DOCX file")
     
     # Get existing courses from database
-    existing_courses = Course.objects.all()
-    course_count = existing_courses.count()
+    existing_courses = list(Course.objects.all())
+    course_count = len(existing_courses)
     print(f"\n📊 Current courses in database: {course_count}")
     
-    # Create a mapping of course codes to course objects
-    # For duplicate codes (like GEN ED), we'll map to the first one without year/semester
-    course_map = {}
+    # Build a multi-map: code → list of ALL Course instances with that code
+    # (Each code may appear once per schedule, e.g. CSCI 215 in CS and in CE)
+    course_multimap = {}  # code -> [Course, ...]
     for course in existing_courses:
-        if course.code and course.code not in course_map:
-            # Prefer courses without year/semester (the base course definitions)
-            if not course.year and not course.semester:
-                course_map[course.code] = course
-            elif course.code not in course_map:
-                course_map[course.code] = course
+        if course.code:
+            course_multimap.setdefault(course.code, []).append(course)
     
-    # For codes already mapped, add the base version if it exists
-    for course in existing_courses:
-        if course.code and not course.year and not course.semester:
-            course_map[course.code] = course
+    # Also keep a single-instance map for corequisite FK target lookups
+    coreq_target_map = {}  # code -> first Course instance (any schedule is fine)
+    for code, instances in course_multimap.items():
+        coreq_target_map[code] = instances[0]
     
-    print(f"📊 Unique course codes currently: {len(course_map)}")
+    print(f"📊 Unique course codes currently: {len(course_multimap)}")
     
     # Confirm update
     print("\n⚠️  This will:")
@@ -93,8 +89,8 @@ def main():
         courses_existing = 0
         
         for code, data in course_data.items():
-            if code not in course_map:
-                # Create the course (without year/semester)
+            if code not in course_multimap:
+                # Create a placeholder course (without year/semester) so prereqs/coreqs can reference it
                 course = Course.objects.create(
                     code=code,
                     title=data.get('title', ''),
@@ -102,9 +98,10 @@ def main():
                     year='',
                     semester=''
                 )
-                course_map[code] = course
+                course_multimap[code] = [course]
+                coreq_target_map[code] = course
                 courses_created += 1
-                print(f"  ✅ Created: {code} - {data.get('title', '')}")
+                print(f"  ✅ Created placeholder: {code} - {data.get('title', '')}")
             else:
                 courses_existing += 1
         
@@ -131,13 +128,16 @@ def main():
         
         prereq_count = 0
         for code, data in course_data.items():
-            if 'prerequisites' in data and code in course_map:
-                CoursePrerequisite.objects.create(
-                    course=course_map[code],
-                    prerequisite_logic=data['prerequisites']
-                )
-                prereq_count += 1
-                print(f"  ✅ {code}: {len(data['prerequisites'])} prerequisite(s)")
+            if 'prerequisites' in data and code in course_multimap:
+                # Create a CoursePrerequisite for EVERY instance of this course
+                # (one per schedule, so both CS and CE flowcharts get arrows)
+                for course_instance in course_multimap[code]:
+                    CoursePrerequisite.objects.create(
+                        course=course_instance,
+                        prerequisite_logic=data['prerequisites']
+                    )
+                    prereq_count += 1
+                print(f"  ✅ {code}: {len(data['prerequisites'])} prereq(s) × {len(course_multimap[code])} instance(s)")
         
         print(f"\n📊 Total prerequisite relationships created: {prereq_count}")
         
@@ -149,22 +149,25 @@ def main():
         coreq_skipped = 0
         
         for code, data in course_data.items():
-            if 'corequisites' in data and code in course_map:
-                course = course_map[code]
+            if 'corequisites' in data and code in course_multimap:
                 coreqs = data['corequisites']
                 
                 for coreq_code in coreqs:
-                    # Only create if the corequisite course exists in database
-                    if coreq_code in course_map:
+                    if coreq_code not in coreq_target_map:
+                        coreq_skipped += 1
+                        print(f"  ⚠️  Skipped: {code} → {coreq_code} (corequisite not in DB)")
+                        continue
+                    
+                    coreq_target = coreq_target_map[coreq_code]
+                    
+                    # Create a CourseCorequisite for EVERY instance of this course
+                    for course_instance in course_multimap[code]:
                         CourseCorequisite.objects.create(
-                            course=course,
-                            corequisite_course=course_map[coreq_code]
+                            course=course_instance,
+                            corequisite_course=coreq_target
                         )
                         coreq_count += 1
-                        print(f"  ✅ {code} → {coreq_code}")
-                    else:
-                        coreq_skipped += 1
-                        print(f"  ⚠️  Skipped: {code} → {coreq_code} (corequisite not in DOCX)")
+                    print(f"  ✅ {code} → {coreq_code} ({len(course_multimap[code])} instance(s))")
         
         print(f"\n📊 Total corequisite relationships created: {coreq_count}")
         if coreq_skipped > 0:
@@ -178,8 +181,8 @@ def main():
     print(f"   • Total courses: {Course.objects.count()}")
     print(f"   • Courses with year/semester: {Course.objects.exclude(year='', semester='').count()}")
     print(f"   • Courses without year/semester: {Course.objects.filter(year='', semester='').count()}")
-    print(f"   • Courses with prerequisites: {CoursePrerequisite.objects.count()}")
-    print(f"   • Corequisite relationships: {CourseCorequisite.objects.count()}")
+    print(f"   • CoursePrerequisite records: {CoursePrerequisite.objects.count()}")
+    print(f"   • CourseCorequisite records: {CourseCorequisite.objects.count()}")
     print()
 
 

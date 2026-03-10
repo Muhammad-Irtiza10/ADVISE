@@ -533,28 +533,34 @@ const GraduationTimeline = () => {
                 Degree Requirements
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-6">
-              {(timelineData.category_breakdown || []).map((cat, index) => (
-                <div key={index}>
-                  <div className="flex justify-between text-sm mb-2">
-                    <span className="text-foreground font-medium">{cat.label}</span>
-                    <span className="text-muted-foreground">
-                      {cat.completed + cat.in_progress}/{cat.required} credits
-                    </span>
+            <CardContent className="space-y-4">
+              {degreeProgress.length > 0 ? (
+                degreeProgress.map((cat, index) => (
+                  <div key={cat.title}>
+                    <div className="flex justify-between text-sm mb-2">
+                      <span className="text-muted-foreground">{cat.title}</span>
+                      <span className="text-foreground font-medium">
+                        {cat.earned} / {cat.required} cr &nbsp;·&nbsp; {cat.progress}%
+                      </span>
+                    </div>
+                    <div className="h-2 bg-secondary rounded-full overflow-hidden">
+                      <div
+                        className={cn(
+                          "h-full rounded-full transition-all duration-500",
+                          index === 0 ? "bg-year-1" :
+                          index === 1 ? "bg-year-4" :
+                          index === 2 ? "bg-year-2" : "bg-year-3"
+                        )}
+                        style={{ width: `${cat.progress}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-3 bg-secondary rounded-full overflow-hidden">
-                    <div
-                      className={cn(
-                        "h-full rounded-full transition-all duration-500",
-                        index === 0 ? "bg-year-2" :
-                        index === 1 ? "bg-year-3" : "bg-year-4"
-                      )}
-                      style={{ width: `${cat.percent}%` }}
-                    />
-                  </div>
-                  <p className="text-right text-xs text-muted-foreground mt-1">{cat.percent}%</p>
-                </div>
-              ))}
+                ))
+              ) : (
+                <p className="text-sm text-muted-foreground text-center py-4">
+                  Upload your transcript to see degree progress.
+                </p>
+              )}
             </CardContent>
           </Card>
 

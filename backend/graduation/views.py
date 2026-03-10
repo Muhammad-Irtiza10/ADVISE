@@ -61,7 +61,37 @@ class SemesterTimelineView(generics.RetrieveAPIView):
         json_data = transcript.generate_course_json()
         courses = json_data['rows']
         meta = json_data['meta']
-        
+
+        # Build a schedule-based credits lookup so in-progress courses
+        # get the correct credits from the uploaded schedule file
+        # instead of falling back to the 3-credit default on placeholder rows.
+        schedule_credits_map = {}   # course_code -> credits (int)
+        try:
+            from flowchart.models import Schedule as FlowSchedule
+            major_code = getattr(getattr(target_user, 'program', None), 'code', None)
+            if not major_code:
+                pn = (getattr(transcript, 'program_name', '') or '').lower()
+                if 'computer engineering' in pn:
+                    major_code = 'CE'
+                elif 'computer science' in pn:
+                    major_code = 'CS'
+                elif 'software engineering' in pn:
+                    major_code = 'SE'
+            if major_code:
+                acad_year = target_user.get_academic_year()
+                if acad_year:
+                    sched = FlowSchedule.objects.filter(
+                        major=major_code, academic_year=acad_year
+                    ).first()
+                    if sched:
+                        for sc in Course.objects.filter(
+                            schedule=sched
+                        ).exclude(year='', semester=''):
+                            if sc.code and sc.code not in schedule_credits_map:
+                                schedule_credits_map[sc.code] = sc.credits
+        except Exception:
+            pass
+
         # Group courses by semester
         semesters = defaultdict(lambda: {
             'courses': [],
@@ -116,20 +146,45 @@ class SemesterTimelineView(generics.RetrieveAPIView):
             
             semester_key = f"{semester} {year}"
             
-            # Get credits - fetch from Course table for in-progress courses
+            # Get credits - fetch from schedule for in-progress courses
             credits = float(course['credits']) if course['credits'] else 0
             
-            # For in-progress courses, credits might be missing in transcript
-            # Fetch from Course table as fallback
+            # For in-progress courses, credits are often absent from the transcript.
+            # Priority: 1) schedule_credits_map (student's exact schedule)
+            #           2) any non-placeholder Course row in DB
+            #           3) course_mappings from flowchart if matched
+            #           4) hardcoded 3.0 fallback (last resort)
             if course['status'] == 'in_progress' and credits == 0:
-                try:
-                    course_obj = Course.objects.filter(code=course['course_code']).first()
-                    if course_obj:
-                        credits = float(course_obj.credits)
-                    else:
-                        credits = 3.0  # Default fallback
-                except Exception:
-                    credits = 3.0  # Default fallback
+                code = course['course_code']
+                sched_cr = schedule_credits_map.get(code)
+                if sched_cr is not None:
+                    credits = float(sched_cr)
+                else:
+                    # Exclude placeholder rows (year='', semester='') so we
+                    # don't accidentally pick up a credits=3 stub from the
+                    # load_all_prereqs_coreqs script.
+                    try:
+                        course_obj = Course.objects.filter(
+                            code=code
+                        ).exclude(year='', semester='').first()
+                        if course_obj:
+                            credits = float(course_obj.credits)
+                        else:
+                            # Last resort: check transcript course_mappings
+                            # (placeholder → matched course code from flowchart)
+                            mapped_credits = None
+                            if transcript.course_mappings:
+                                for _ph, mapped_code in transcript.course_mappings.items():
+                                    if mapped_code == code:
+                                        mc_obj = Course.objects.filter(
+                                            code=code
+                                        ).exclude(year='', semester='').first()
+                                        if mc_obj:
+                                            mapped_credits = float(mc_obj.credits)
+                                        break
+                            credits = mapped_credits if mapped_credits is not None else 3.0
+                    except Exception:
+                        credits = 3.0  # Absolute last fallback
             
             # Add course to semester
             semesters[semester_key]['courses'].append({
@@ -1219,12 +1274,30 @@ class DegreeProgressView(generics.RetrieveAPIView):
             target_user = user
 
         # ── Resolve major ────────────────────────────────────────────────────
-        if not getattr(target_user, "program", None):
-            return Response(
-                {"error": "No program assigned to this student."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        major_code = target_user.program.code  # e.g. "CS"
+        if getattr(target_user, "program", None):
+            major_code = target_user.program.code  # e.g. "CS"
+        else:
+            # Fallback: infer major from the transcript's program_name field
+            # (covers advisors who uploaded a transcript for a student without
+            #  a registered account / program set on their User record)
+            major_code = None
+            try:
+                transcript_obj = Transcript.objects.get(user=target_user)
+                pn = (transcript_obj.program_name or "").lower()
+                if "computer engineering" in pn or pn == "ce":
+                    major_code = "CE"
+                elif "computer science" in pn or pn == "cs":
+                    major_code = "CS"
+                elif "software engineering" in pn or pn == "se":
+                    major_code = "SE"
+            except Transcript.DoesNotExist:
+                pass
+
+            if not major_code:
+                return Response(
+                    {"error": "No program assigned to this student.", "categories": []},
+                    status=status.HTTP_200_OK,  # graceful – frontend shows empty state
+                )
 
         # ── Load degree requirements ─────────────────────────────────────────
         try:

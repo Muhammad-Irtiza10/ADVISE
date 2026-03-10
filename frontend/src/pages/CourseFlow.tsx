@@ -899,7 +899,7 @@ const CourseFlow = () => {
           }
         </h1>
         <p className="text-lg text-white/90">
-          Total Credits: {data?.courses?.reduce((sum, c) => sum + (c.credits || 0), 0) || 0} | Total Courses: {data?.courses?.length || 0}
+          Total Credits: {data?.total_credits_required ?? data?.courses?.reduce((sum, c) => sum + (c.credits || 0), 0) ?? 0} | Total Courses: {data?.courses?.length || 0}
         </p>
       </div>
 

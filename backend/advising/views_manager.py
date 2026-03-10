@@ -797,6 +797,9 @@ def manager_upload_schedule(request):
                 status=status.HTTP_200_OK
             )
 
+        # Delete all existing courses for this schedule before re-parsing
+        Course.objects.filter(schedule=schedule_obj).delete()
+
         created_count = 0
         existing_count = 0
 
@@ -808,6 +811,7 @@ def manager_upload_schedule(request):
             credits = int(course_data.get('credits', 3))
 
             _, was_created = Course.objects.get_or_create(
+                schedule=schedule_obj,
                 code=code,
                 title=title,
                 year=year,

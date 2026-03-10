@@ -9,9 +9,10 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from django.core.serializers import serialize
-from django.db.models import Q
+
 from .models import Course, CoursePrerequisite, CourseCorequisite
 from transcript.models import Transcript
+from graduation.models import DegreeRequirements
 import json
 import re
 from typing import Dict, Tuple, Optional, List
@@ -284,10 +285,12 @@ def get_flowchart_data(request):
         except Transcript.DoesNotExist:
             transcript_data = []
         
-        # Get courses from schedule: both normal courses AND placeholder courses
+        # Get courses from this specific schedule only (not all schedules in the DB)
         courses = Course.objects.filter(
-            Q(year__isnull=False, semester__isnull=False) & ~Q(year='', semester='')
-        ).prefetch_related('prerequisites', 'corequisites_from')
+            schedule=schedule,
+            year__isnull=False,
+            semester__isnull=False,
+        ).exclude(year='', semester='').prefetch_related('prerequisites', 'corequisites_from')
         
         courses_data = []
         for course in courses:
@@ -414,11 +417,19 @@ def get_flowchart_data(request):
         if transcript:
             saved_mappings = transcript.course_mappings or {}
         
+        # Fetch required total credits from DegreeRequirements for this major
+        try:
+            degree_req = DegreeRequirements.objects.get(major=major)
+            total_credits_required = degree_req.total_credits_required
+        except DegreeRequirements.DoesNotExist:
+            total_credits_required = None
+
         return Response({
             'transcript': transcript_data,
             'courses': courses_data,  # Now includes transferred courses and updated positions!
             'academic_year': academic_year,
             'major': major,
+            'total_credits_required': total_credits_required,
             'course_mappings': saved_mappings  # Return saved mappings to frontend
         })
     

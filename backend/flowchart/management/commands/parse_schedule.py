@@ -240,9 +240,10 @@ class Command(BaseCommand):
             if not code:
                 code = ''  # Empty string for placeholders
             
-            # Check if this exact course already exists
+            # Check if this exact course already exists for this schedule
             try:
                 course = Course.objects.get(
+                    schedule=schedule,
                     code=code,
                     title=title,
                     year=year,
@@ -259,8 +260,9 @@ class Command(BaseCommand):
                         f'  → Found placeholder: {title} ({year}/{semester})'
                     )
             except Course.DoesNotExist:
-                # Create new course
+                # Create new course linked to this schedule
                 course = Course.objects.create(
+                    schedule=schedule,
                     code=code,
                     title=title,
                     credits=credits,

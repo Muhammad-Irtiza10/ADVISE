@@ -42,8 +42,19 @@ class Schedule(models.Model):
 class Course(models.Model):
     """
     Course information with title and credits.
+    Each Course belongs to a specific Schedule so CS and CE schedules
+    remain fully independent even when they share course codes.
     """
     
+    # Link back to the schedule file this course was parsed from
+    schedule = models.ForeignKey(
+        'Schedule',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='courses',
+    )
+
     code = models.CharField(max_length=20, blank=True, db_index=True)  # Removed unique=True to allow duplicate codes (GEN ED, etc.)
     title = models.CharField(max_length=255)
     credits = models.IntegerField(default=3)
@@ -58,8 +69,8 @@ class Course(models.Model):
     
     class Meta:
         ordering = ['code']
-        # Unique together: same course code + title + year + semester = same course
-        unique_together = [['code', 'title', 'year', 'semester']]
+        # Unique per schedule: same course code + title + year + semester within one schedule
+        unique_together = [['schedule', 'code', 'title', 'year', 'semester']]
     
     def __str__(self):
         return f"{self.code} - {self.title}"

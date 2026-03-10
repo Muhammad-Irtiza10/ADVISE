@@ -36,6 +36,10 @@ class ScheduleAdmin(admin.ModelAdmin):
                 created_count = 0
                 updated_count = 0
                 
+                # Delete all existing courses for this schedule before re-parsing
+                # so stale courses from a previous upload are removed
+                Course.objects.filter(schedule=obj).delete()
+
                 for course_data in courses:
                     code = course_data['code'] or ''
                     title = course_data['title']
@@ -43,8 +47,8 @@ class ScheduleAdmin(admin.ModelAdmin):
                     semester = course_data['semester']
                     credits = int(course_data['credits'])
                     
-                    # Check if this exact course already exists
                     course, created = Course.objects.get_or_create(
+                        schedule=obj,
                         code=code,
                         title=title,
                         year=year,
@@ -71,8 +75,8 @@ class ScheduleAdmin(admin.ModelAdmin):
 
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
-    list_display = ['code', 'title', 'credits', 'year', 'semester']
-    list_filter = ['year', 'semester']
+    list_display = ['code', 'title', 'credits', 'year', 'semester', 'schedule']
+    list_filter = ['schedule__major', 'schedule__academic_year', 'year', 'semester']
     search_fields = ['code', 'title']
 
 

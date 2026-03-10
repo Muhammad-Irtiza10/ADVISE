@@ -4,9 +4,10 @@ Management command to seed DegreeRequirements data from the AURAK catalog.
 Run:
     python manage.py seed_degree_requirements
     python manage.py seed_degree_requirements --major CS   # only CS
+    python manage.py seed_degree_requirements --major CE   # only CE
     python manage.py seed_degree_requirements --update     # overwrite existing
 
-Currently seeded majors: CS
+Currently seeded majors: CS, CE
 """
 
 from django.core.management.base import BaseCommand
@@ -115,10 +116,117 @@ CS_DATA = dict(
     ],
 )
 
+
+# ── CE – Computer Engineering ─────────────────────────────────────────────────
+CE_DATA = dict(
+    major="CE",
+    major_display="Computer Engineering",
+    total_credits_required=132,
+    categories=[
+        {
+            # 1 – University General Education Requirements – 32 credits
+            "label": "University General Education Requirements",
+            "type": "gen_ed",
+            "required_credits": 32,
+            "placeholder_credits": 6,   # Social & Behavioral Sciences (3) + Natural Sciences (3)
+            "courses": [
+                "ARAB 101", "ARAB 110",   # Arabic Language (OR)
+                "ENGL 101",               # Composition
+                "CSCI 112",               # Intro to Computer Programming
+                "CSCI 113",               # Intro to Computer Programming Lab
+                "UNIV 100",               # University First-Year Transition
+                "UNIV 200",               # Innovation, Entrepreneurship & Sustainability
+                "PHIL 100", "ENGL 200",   # Critical Thinking / Advanced Composition (OR)
+                "MEST 100",               # Introduction to Islam in World Culture
+                "UAES 200",               # Survey of UAE Studies
+                "MATH 113",               # Calculus I
+                # Social/Behavioral Sciences (3 cr) and Natural Sciences (3 cr)
+                # are open slots → covered by placeholder_credits above
+            ],
+        },
+        {
+            # 2 – School of Engineering Requirements – 32 credits
+            "label": "School of Engineering Requirements",
+            "type": "school_req",
+            "required_credits": 32,
+            "courses": [
+                "ENGR 107",   # Introduction to Engineering          (2)
+                "PHYS 110",   # University Physics I                 (3)
+                "PHYS 111",   # University Physics I Lab             (1)
+                "MATH 114",   # Calculus II                          (3)
+                "MATH 213",   # Calculus III                         (3)
+                "MATH 214",   # Elementary Differential Equations    (3)
+                "MATH 203",   # Linear Algebra                       (3)
+                "PHYS 220",   # University Physics II                (3)
+                "PHYS 221",   # University Physics II Lab            (1)
+                "ENGR 200",   # Engineering Statistics               (3)
+                "ECEN 450",   # Engineering Seminar                  (1)
+                "ENGR 390",   # Internship 1                         (3)
+                "ENGR 391",   # Internship 2                         (3)
+            ],
+        },
+        {
+            # 3 – CE Program Requirements – 68 credits (Core 62 + Tech Electives 6)
+            "label": "CE Program Requirements",
+            "type": "major_core",
+            "required_credits": 68,
+            "courses": [
+                # Core Courses (62 cr)
+                "CSCI 211",   # Object Oriented Programming              (3)
+                "MATH 225",   # Discrete Mathematics                     (3)
+                "CSCI 215",   # Data Structures and Algorithms           (3)
+                "CSCI 312",   # Operating System Fundamentals            (3)
+                "CENG 315",   # Microprocessors                          (3)
+                "CENG 316",   # Microprocessors Lab                      (1)
+                "CENG 335",   # Computer Architecture                    (3)
+                "CENG 336",   # Computer Architecture Lab                (1)
+                "CENG 401",   # Network Servers & Architecture           (3)
+                "CENG 411",   # Software Engineering                     (3)
+                "CENG 431",   # Embedded Systems Design                  (3)
+                "CENG 432",   # Embedded Systems Design Lab              (1)
+                "CSAI 350",   # Introduction to Artificial Intelligence  (3)
+                "EEEN 220",   # Signal & Systems I                       (3)
+                "EEEN 221",   # Signal & Systems I Lab                   (1)
+                "EEEN 280",   # Electric Circuit Analysis I              (3)
+                "EEEN 281",   # Electric Circuit Analysis I Lab          (1)
+                "EEEN 331",   # Digital System Design                    (3)
+                "EEEN 332",   # Digital System Design Lab                (1)
+                "EEEN 333",   # Linear Electronics I                     (3)
+                "EEEN 334",   # Linear Electronics I Lab                 (1)
+                "CSCI 326",   # Database Systems                         (3)
+                "CSCI 462",   # Data Communications and Computer Networks(3)
+                "CSCI 463",   # Data Communications Lab                  (1)
+                "CENG 492",   # Senior Design Project I                  (2)
+                "CENG 493",   # Senior Design Project II                 (4)
+            ],
+            "tech_elective_pool": [
+                # Students pick 6 credits from this pool
+                # Note: CSAI 350 removed – it is already a required core course above;
+                # listing it here would prevent it from ever counting as a tech elective.
+                "CSAI 484",   # Internet of Things Systems               (3)
+                "CSCI 415",   # Introduction to Parallel Programming     (3)
+                "CSCI 450",   # Information Security and Privacy         (3)
+                "CENG 435",   # Parallel Computer Architectures          (3)
+                "CENG 437",   # Introduction to Robotics                 (3)
+                "CSAI 487",   # Introduction to Robotics (alt. code)     (3)
+                "CENG 461",   # Network Security                         (3)
+                "CSCI 499",   # Special Topics in Computing              (3)
+                "ECEN 431",   # Digital Circuit Design                   (3)
+                "ECEN 481",   # Concepts of Multimedia Processing        (3)
+                "ENGR 399",   # Undergraduate Research Project           (3)
+                "MEPM 511",   # Project Management Fundamentals          (3)
+                "MEPM 533",   # Information Systems for Project Management(3)
+            ],
+            "tech_elective_cap": 6,
+        },
+    ],
+)
+
 # ── Registry ─────────────────────────────────────────────────────────────────
 ALL_MAJORS = {
     "CS": CS_DATA,
-    # Add CE, SE here when catalog data is available
+    "CE": CE_DATA,
+    # Add SE here when catalog data is available
 }
 
 
