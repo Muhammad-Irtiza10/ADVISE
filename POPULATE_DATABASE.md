@@ -123,41 +123,7 @@ Setup complete! 8 advisors created/updated.
 
 ---
 
-### Step 6 — Load prerequisites & corequisites
-
-> ⚠️ **Requires `COURSE DESCRIPTIONS.docx`** in `_streamlit_prototypes/data/` (see above).
->
-> ⚠️ Run this **after** uploading schedule files (Step 8), otherwise the script
-> will create placeholder course rows that schedule courses will later link against.
-> If you run it before, just re-run it again after uploading schedules.
-
-```powershell
-# Run from backend/ directory
-# Type "yes" when prompted
-python load_all_prereqs_coreqs.py
-```
-
-This script:
-1. Reads every course description from the DOCX
-2. Keeps existing schedule courses intact
-3. Deletes all old prerequisite/corequisite records
-4. Re-creates `CoursePrerequisite` and `CourseCorequisite` for every course
-   instance in the DB (one per schedule, so both CS and CE flowcharts get arrows)
-
-**Expected final output:**
-```
-✅ COMPLETE!
-   • CoursePrerequisite records: 490
-   • CourseCorequisite records: 141
-```
-
-> **Note:** Every time you re-upload a schedule DOCX file you must re-run this
-> script, because re-uploading deletes and recreates course rows (which cascade-
-> deletes their prereq/coreq records).
-
----
-
-### Step 7 — Seed degree requirements (CS and CE)
+### Step 6 — Seed degree requirements (CS and CE)
 
 ```powershell
 python manage.py seed_degree_requirements
@@ -179,7 +145,7 @@ Created degree requirements for CE – Computer Engineering (132 cr)
 
 ---
 
-### Step 8 — Upload academic schedule files (DOCX)
+### Step 7 — Upload academic schedule files (DOCX)
 
 These must be uploaded through the **Django Admin panel** or the **Manager Dashboard**.
 
@@ -196,7 +162,42 @@ These must be uploaded through the **Django Admin panel** or the **Manager Dashb
 Upload one schedule per major per academic year. Students are automatically
 matched to the correct schedule based on their enrolment year and major.
 
-> After uploading, re-run **Step 6** so the prereq/coreq arrows are restored.
+> **After every upload (first-time or re-upload), you must run Step 8 next.**
+
+---
+
+### Step 8 — Load prerequisites & corequisites
+
+> ⚠️ **Requires `COURSE DESCRIPTIONS.docx`** in `_streamlit_prototypes/data/` (see above).
+
+```powershell
+# Run from backend/ directory
+# Type "yes" when prompted
+python load_all_prereqs_coreqs.py
+```
+
+This script:
+1. Reads every course description from the DOCX
+2. Keeps existing schedule courses intact
+3. Deletes all old prereq/coreq records and recreates them for every Course row
+   in the DB (one record per schedule instance, so both CS and CE get arrows)
+
+**Expected final output:**
+```
+✅ COMPLETE!
+   • CoursePrerequisite records: 490
+   • CourseCorequisite records: 141
+```
+
+#### When do I need to re-run this?
+
+| Situation | Re-run needed? | Why |
+|---|---|---|
+| First time uploading a schedule | ✅ Yes | The new Course rows didn't exist last time this ran, so they have no arrows yet |
+| Re-uploading an existing schedule | ✅ Yes | Re-upload deletes and recreates Course rows (CASCADE removes arrows too) |
+| Pulling new code / no schedule changes | ❌ No | Existing Course rows still have their records |
+
+**Simple rule: run this script after every schedule upload, first-time or not.**
 
 ---
 
@@ -241,8 +242,10 @@ python manage.py seed_degree_requirements
 
 # 7. Upload schedule DOCX files via Django Admin (manual step)
 #    → http://localhost:8000/admin/  →  Flowchart → Schedules → Add
+#    Do this for EACH major/year combination (e.g. CS 2022-2023, CE 2022-2023)
 
 # 8. Prerequisites & corequisites  (needs COURSE DESCRIPTIONS.docx)
+#    ⚠️ Run this after EVERY schedule upload — first-time OR re-upload
 python load_all_prereqs_coreqs.py    # type "yes" when prompted
 
 # 9. Terms
@@ -260,7 +263,7 @@ python manage.py populate_terms
 | `python setup_advisors.py` | 8 advisor accounts | Advisor list changes |
 | `python manage.py seed_degree_requirements` | Degree requirement bars | Catalog credits change |
 | Upload via Admin → Schedules | Course rows per major/year | New academic year or updated schedule |
-| `python load_all_prereqs_coreqs.py` | Pre/corequisite arrows | After every schedule re-upload |
+| `python load_all_prereqs_coreqs.py` | Pre/corequisite arrows | After every schedule upload (first-time **or** re-upload) |
 | `python manage.py populate_terms` | Term configs for seat availability | New semester added |
 
 ---
