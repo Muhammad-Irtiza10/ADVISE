@@ -10,4 +10,5 @@ urlpatterns = [
     path('upload-profile-picture/', views.upload_profile_picture, name='upload-profile-picture'),
     path('students/search/', views.search_students, name='search-students'),
     path('my-advisor/', views.get_my_advisor, name='my-advisor'),
+    path('platform-stats/', views.platform_stats, name='platform-stats'),
 ]

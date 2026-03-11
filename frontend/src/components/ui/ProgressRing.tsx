@@ -1,5 +1,3 @@
-import React from 'react';
-
 interface ProgressRingProps {
   progress: number;
   size?: number;
@@ -10,19 +8,20 @@ interface ProgressRingProps {
   detail?: string;
 }
 
-const ProgressRing: React.FC<ProgressRingProps> = ({
+const ProgressRing = ({
   progress,
   size = 120,
   strokeWidth = 8,
-  gradientFrom = '#ef4444',
-  gradientTo = '#dc2626',
+  gradientFrom = "#22d3ee",
+  gradientTo = "#3b82f6",
   label,
   detail,
-}) => {
+}: ProgressRingProps) => {
   const radius = (size - strokeWidth) / 2;
   const circumference = radius * 2 * Math.PI;
-  const offset = circumference - (Math.min(progress, 100) / 100) * circumference;
-  const id = `ring-${(label || '').replace(/\s+/g, '-')}-${Math.random().toString(36).slice(2, 6)}`;
+  const offset =
+    circumference - (Math.min(progress, 100) / 100) * circumference;
+  const id = `ring-${(label || "").replace(/\s+/g, "-")}-${Math.random().toString(36).slice(2, 6)}`;
 
   return (
     <div className="flex flex-col items-center gap-2">
@@ -59,11 +58,19 @@ const ProgressRing: React.FC<ProgressRingProps> = ({
         </svg>
         {/* Center value */}
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-lg font-bold text-slate-100">{Math.round(progress)}%</span>
+          <span className="text-lg font-bold text-slate-100">
+            {Math.round(progress)}%
+          </span>
         </div>
       </div>
-      {label && <span className="text-xs font-medium text-slate-300 text-center leading-tight">{label}</span>}
-      {detail && <span className="text-[10px] text-slate-500 text-center">{detail}</span>}
+      {label && (
+        <span className="text-xs font-medium text-slate-300 text-center leading-tight">
+          {label}
+        </span>
+      )}
+      {detail && (
+        <span className="text-[10px] text-slate-500 text-center">{detail}</span>
+      )}
     </div>
   );
 };

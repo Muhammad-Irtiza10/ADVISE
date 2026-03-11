@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Outlet, useNavigate, Link } from "react-router-dom";
 import { ShieldCheck, LogOut, GraduationCap } from "lucide-react";
 import { toast } from "sonner";
+import AnimatedBackground from "@/components/ui/AnimatedBackground";
 
 const ManagerLayout = () => {
   const navigate = useNavigate();
@@ -34,7 +35,9 @@ const ManagerLayout = () => {
   })();
 
   return (
-    <div className="min-h-screen bg-[#040205] flex flex-col">
+    <div className="min-h-screen flex flex-col relative">
+      {/* Shooting stars background */}
+      <AnimatedBackground />
       {/* ── Top Navigation Bar ─────────────────────────────────────────── */}
       <header className="sticky top-0 z-50 h-14 border-b border-red-900/30
                          bg-gradient-to-r from-red-950/80 via-[#1a0507]/80 to-[#0d0203]/80

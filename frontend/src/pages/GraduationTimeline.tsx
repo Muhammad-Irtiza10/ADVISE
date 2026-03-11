@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { GraduationCap, CheckCircle2, Clock, Circle, Calendar, TrendingUp, ChevronDown, ChevronUp, Sparkles, BookOpen } from "lucide-react";
@@ -8,6 +7,7 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { useScheduleState } from "@/contexts/ScheduleContext";
+import ProgressRing from "@/components/ui/ProgressRing";
 
 const API_BASE_URL = "http://localhost:8000/api";
 
@@ -332,9 +332,9 @@ const GraduationTimeline = () => {
 
   if (loading) {
     return (
-      <div className="p-8">
+      <div className="space-y-6">
         <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-cyan-400"></div>
         </div>
       </div>
     );
@@ -342,29 +342,29 @@ const GraduationTimeline = () => {
 
   if (error) {
     return (
-      <div className="p-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-display font-bold text-foreground mb-2">Graduation Timeline</h1>
-          <p className="text-muted-foreground">Track your progress towards graduation</p>
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold font-display text-slate-100">Graduation Timeline</h1>
+          <p className="text-sm text-slate-500">Track your progress towards graduation</p>
         </div>
         
-        <Card className="glass-card border-yellow-500/50 bg-yellow-500/5">
-          <CardContent className="p-8 text-center">
+        <div className="bg-slate-900/30 backdrop-blur-sm border border-yellow-500/50 rounded-2xl">
+          <div className="p-8 text-center">
             <div className="mb-4">
               <Calendar className="w-16 h-16 text-yellow-500 mx-auto" />
             </div>
-            <h2 className="text-xl font-semibold text-foreground mb-2">No Transcript Found</h2>
-            <p className="text-muted-foreground mb-4">
+            <h2 className="text-xl font-semibold text-slate-100 mb-2">No Transcript Found</h2>
+            <p className="text-slate-400 mb-4">
               Please upload your transcript first to view your graduation timeline.
             </p>
             <a 
               href="/dashboard/transcript" 
-              className="inline-flex items-center px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
+              className="inline-flex items-center px-4 py-2 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-xl hover:shadow-[0_0_25px_rgba(6,182,212,0.25)] transition-all"
             >
               Go to Transcript Tab →
             </a>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
     );
   }
@@ -377,59 +377,62 @@ const GraduationTimeline = () => {
   const expectedGraduation = getExpectedGraduation();
 
   return (
-    <div className="p-8">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-display font-bold text-foreground mb-2">Graduation Timeline</h1>
-        <p className="text-muted-foreground">Track your progress towards graduation</p>
+      <div>
+        <h1 className="text-2xl font-bold font-display text-slate-100">Graduation Timeline</h1>
+        <p className="text-sm text-slate-500">Track your progress towards graduation</p>
       </div>
 
       {/* Graduation Card */}
-      <Card className="glass-card border-primary/30 bg-gradient-to-r from-primary/10 to-transparent mb-8">
-        <CardContent className="p-6">
+      <div className="bg-slate-900/30 backdrop-blur-sm border border-cyan-500/30 bg-gradient-to-r from-cyan-500/10 to-transparent rounded-2xl">
+        <div className="p-6">
           <div className="flex flex-col md:flex-row items-center gap-6">
-            <div className="p-4 rounded-2xl bg-primary/20 border border-primary/30">
-              <GraduationCap className="w-12 h-12 text-primary" />
+            <div className="p-4 rounded-2xl bg-cyan-500/20 border border-cyan-500/30">
+              <GraduationCap className="w-12 h-12 text-cyan-400" />
             </div>
             <div className="text-center md:text-left">
-              <h2 className="text-2xl font-display font-bold text-foreground mb-1">
+              <h2 className="text-2xl font-display font-bold text-slate-100 mb-1">
                 Expected Graduation: {expectedGraduation}
               </h2>
-              <p className="text-muted-foreground">
+              <p className="text-slate-400">
                 {overallProgress >= 75 
                   ? "You're on track! Keep up the good work." 
                   : "Stay focused on your coursework to reach your goal."}
               </p>
             </div>
             <div className="ml-auto text-center">
-              <div className="text-4xl font-display font-bold gradient-text">{overallProgress}%</div>
-              <p className="text-sm text-muted-foreground">Complete</p>
+              <div className="text-4xl font-display font-bold bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent">{overallProgress}%</div>
+              <p className="text-sm text-slate-500">Complete</p>
             </div>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Timeline */}
         <div className="lg:col-span-2">
-          <Card className="glass-card border-border/50">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-lg font-display flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-primary" />
-                Semester Timeline
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
+          <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl">
+            <div className="p-6 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-1 h-4 rounded-full bg-gradient-to-b from-cyan-400 to-blue-500" />
+                <h3 className="text-sm font-semibold font-display text-slate-100 flex items-center gap-2">
+                  <Calendar className="w-5 h-5 text-cyan-400" />
+                  Semester Timeline
+                </h3>
+              </div>
+            </div>
+            <div className="px-6 pb-6">
               <div className="relative">
                 {/* Timeline Line */}
-                <div className="absolute left-[22px] top-0 bottom-0 w-0.5 bg-border" />
+                <div className="absolute left-[22px] top-0 bottom-0 w-0.5 bg-white/[0.06]" />
 
                 {/* Timeline Items */}
                 <div className="space-y-4">
                   {timelineData.timeline.map((semester, index) => (
                     <div key={index} className="relative flex items-start gap-4 pl-2">
                       {/* Status Icon */}
-                      <div className="relative z-10 p-1 rounded-full bg-background">
+                      <div className="relative z-10 p-1 rounded-full bg-slate-900">
                         {getStatusIcon(semester.status)}
                       </div>
 
@@ -438,7 +441,7 @@ const GraduationTimeline = () => {
                         className={cn(
                           "flex-1 rounded-xl border-2 transition-all cursor-pointer",
                           getStatusColor(semester.status),
-                          expandedSemester === semester.semester && "ring-2 ring-primary"
+                          expandedSemester === semester.semester && "ring-2 ring-cyan-400"
                         )}
                         onClick={() => toggleSemester(semester.semester)}
                       >
@@ -447,12 +450,12 @@ const GraduationTimeline = () => {
                           <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
                             <div className="flex-1">
                               <div className="flex items-center gap-2">
-                                <h3 className="font-semibold text-foreground">{semester.semester}</h3>
-                                <span className="text-xs px-2 py-0.5 rounded-full bg-secondary text-muted-foreground">
+                                <h3 className="font-semibold text-slate-100">{semester.semester}</h3>
+                                <span className="text-xs px-2 py-0.5 rounded-full bg-white/[0.02] text-slate-400">
                                   Year {semester.relative_year}
                                 </span>
                               </div>
-                              <p className="text-sm text-muted-foreground mt-1">
+                              <p className="text-sm text-slate-400 mt-1">
                                 {semester.course_count} courses • {semester.total_credits} credits
                                 {semester.gpa && ` • GPA: ${semester.gpa}`}
                               </p>
@@ -467,9 +470,9 @@ const GraduationTimeline = () => {
                                 )}
                               </div>
                               {expandedSemester === semester.semester ? (
-                                <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                                <ChevronUp className="w-4 h-4 text-slate-400" />
                               ) : (
-                                <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                                <ChevronDown className="w-4 h-4 text-slate-400" />
                               )}
                             </div>
                           </div>
@@ -477,34 +480,34 @@ const GraduationTimeline = () => {
 
                         {/* Course Details (Expandable) */}
                         {expandedSemester === semester.semester && (
-                          <div className="border-t border-border/50 p-4 bg-background/50">
-                            <h4 className="text-sm font-semibold text-foreground mb-3">Courses Taken:</h4>
+                          <div className="border-t border-white/[0.04] p-4 bg-slate-900/30">
+                            <h4 className="text-sm font-semibold text-slate-100 mb-3">Courses Taken:</h4>
                             <div className="space-y-2">
                               {semester.courses.map((course, courseIndex) => (
                                 <div 
                                   key={courseIndex}
-                                  className="flex items-center justify-between p-3 rounded-lg bg-secondary/50 hover:bg-secondary transition-colors"
+                                  className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] hover:bg-slate-800/40 transition-colors"
                                 >
                                   <div className="flex-1">
                                     <div className="flex items-center gap-2">
-                                      <span className="font-medium text-foreground">{course.code}</span>
+                                      <span className="font-medium text-slate-100">{course.code}</span>
                                       {course.status === 'in_progress' && (
                                         <span className="text-xs px-2 py-0.5 rounded-full bg-status-in-progress/20 text-status-in-progress">
                                           In Progress
                                         </span>
                                       )}
                                     </div>
-                                    <p className="text-sm text-muted-foreground mt-0.5">{course.title}</p>
+                                    <p className="text-sm text-slate-400 mt-0.5">{course.title}</p>
                                   </div>
                                   <div className="flex items-center gap-4 text-sm">
-                                    <span className="text-muted-foreground">{course.credits} cr</span>
+                                    <span className="text-slate-400">{course.credits} cr</span>
                                     {course.grade && course.status === 'completed' && (
                                       <span className={cn(
                                         "font-semibold px-2 py-1 rounded-md",
                                         course.grade.startsWith('A') ? "text-status-completed bg-status-completed/10" :
                                         course.grade.startsWith('B') ? "text-blue-500 bg-blue-500/10" :
                                         course.grade.startsWith('C') ? "text-yellow-500 bg-yellow-500/10" :
-                                        "text-muted-foreground bg-secondary"
+                                        "text-slate-400 bg-slate-800/40"
                                       )}>
                                         {course.grade}
                                       </span>
@@ -520,111 +523,129 @@ const GraduationTimeline = () => {
                   ))}
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </div>
 
         {/* Requirements Progress */}
         <div>
-          <Card className="glass-card border-border/50">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-lg font-display flex items-center gap-2">
-                <TrendingUp className="w-5 h-5 text-primary" />
-                Degree Requirements
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl neon-border">
+            <div className="p-6 pb-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold font-display text-slate-100 flex items-center gap-2">
+                  <div className="w-1 h-4 rounded-full bg-gradient-to-b from-violet-400 to-purple-500" />
+                  Degree Progress
+                </h3>
+                {degreeProgress.length > 0 && (
+                  <span className="text-sm font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
+                    {Math.round(
+                      degreeProgress.reduce((sum, c) => sum + c.progress, 0) / degreeProgress.length
+                    )}%
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="px-6 pb-6">
               {degreeProgress.length > 0 ? (
-                degreeProgress.map((cat, index) => (
-                  <div key={cat.title}>
-                    <div className="flex justify-between text-sm mb-2">
-                      <span className="text-muted-foreground">{cat.title}</span>
-                      <span className="text-foreground font-medium">
-                        {cat.earned} / {cat.required} cr &nbsp;·&nbsp; {cat.progress}%
-                      </span>
-                    </div>
-                    <div className="h-2 bg-secondary rounded-full overflow-hidden">
-                      <div
-                        className={cn(
-                          "h-full rounded-full transition-all duration-500",
-                          index === 0 ? "bg-year-1" :
-                          index === 1 ? "bg-year-4" :
-                          index === 2 ? "bg-year-2" : "bg-year-3"
-                        )}
-                        style={{ width: `${cat.progress}%` }}
+                <div className="grid grid-cols-2 gap-5">
+                  {degreeProgress.map((cat, index) => {
+                    const colors = [
+                      { from: "#22d3ee", to: "#3b82f6" },
+                      { from: "#8b5cf6", to: "#a855f7" },
+                      { from: "#10b981", to: "#14b8a6" },
+                      { from: "#f59e0b", to: "#f97316" },
+                    ];
+                    const color = colors[index % colors.length];
+                    return (
+                      <ProgressRing
+                        key={cat.title}
+                        progress={cat.progress}
+                        size={85}
+                        strokeWidth={5}
+                        gradientFrom={color.from}
+                        gradientTo={color.to}
+                        label={cat.title}
+                        detail={`${cat.earned}/${cat.required} cr`}
                       />
-                    </div>
-                  </div>
-                ))
+                    );
+                  })}
+                </div>
               ) : (
-                <p className="text-sm text-muted-foreground text-center py-4">
+                <p className="text-sm text-slate-500 text-center py-4">
                   Upload your transcript to see degree progress.
                 </p>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
 
           {/* Quick Stats */}
-          <Card className="mt-6 glass-card border-border/50">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-lg font-display">Quick Stats</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex justify-between items-center py-2 border-b border-border/50">
-                <span className="text-muted-foreground">Total Credits Required</span>
-                <span className="text-foreground font-semibold">{timelineData.credit_stats.total_required}</span>
+          <div className="mt-6 bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl">
+            <div className="p-6 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-1 h-4 rounded-full bg-gradient-to-b from-cyan-400 to-blue-500" />
+                <h3 className="text-sm font-semibold font-display text-slate-100">Quick Stats</h3>
               </div>
-              <div className="flex justify-between items-center py-2 border-b border-border/50">
-                <span className="text-muted-foreground">Credits Completed</span>
+            </div>
+            <div className="px-6 pb-6 space-y-4">
+              <div className="flex justify-between items-center py-2 border-b border-white/[0.04]">
+                <span className="text-slate-400">Total Credits Required</span>
+                <span className="text-slate-100 font-semibold">{timelineData.credit_stats.total_required}</span>
+              </div>
+              <div className="flex justify-between items-center py-2 border-b border-white/[0.04]">
+                <span className="text-slate-400">Credits Completed</span>
                 <span className="text-status-completed font-semibold">{timelineData.credit_stats.completed}</span>
               </div>
-              <div className="flex justify-between items-center py-2 border-b border-border/50">
-                <span className="text-muted-foreground">Credits In Progress</span>
+              <div className="flex justify-between items-center py-2 border-b border-white/[0.04]">
+                <span className="text-slate-400">Credits In Progress</span>
                 <span className="text-status-in-progress font-semibold">{timelineData.credit_stats.in_progress}</span>
               </div>
               <div className="flex justify-between items-center py-2">
-                <span className="text-muted-foreground">Credits Remaining</span>
+                <span className="text-slate-400">Credits Remaining</span>
                 <span className="text-status-pending font-semibold">{timelineData.credit_stats.remaining}</span>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
 
           {/* Graduation Prediction Calculator */}
-          <Card className="mt-6 glass-card border-border/50">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-lg font-display">Graduation Prediction</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex justify-between items-center py-2 border-b border-border/50">
-                <span className="text-muted-foreground">Expected Graduation</span>
-                <span className="text-foreground font-semibold">{timelineData.graduation_prediction.predicted_graduation}</span>
+          <div className="mt-6 bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl">
+            <div className="p-6 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-1 h-4 rounded-full bg-gradient-to-b from-cyan-400 to-blue-500" />
+                <h3 className="text-sm font-semibold font-display text-slate-100">Graduation Prediction</h3>
               </div>
-              <div className="flex justify-between items-center py-2 border-b border-border/50">
-                <span className="text-muted-foreground">On Track (4 Years)</span>
+            </div>
+            <div className="px-6 pb-6 space-y-4">
+              <div className="flex justify-between items-center py-2 border-b border-white/[0.04]">
+                <span className="text-slate-400">Expected Graduation</span>
+                <span className="text-slate-100 font-semibold">{timelineData.graduation_prediction.predicted_graduation}</span>
+              </div>
+              <div className="flex justify-between items-center py-2 border-b border-white/[0.04]">
+                <span className="text-slate-400">On Track (4 Years)</span>
                 <span className={`font-semibold ${timelineData.graduation_prediction.on_track ? 'text-status-completed' : 'text-status-failed'}`}>
                   {timelineData.graduation_prediction.on_track ? 'Yes' : 'No'}
                 </span>
               </div>
-              <div className="flex justify-between items-center py-2 border-b border-border/50">
-                <span className="text-muted-foreground">Years Enrolled</span>
-                <span className="text-foreground font-semibold">{timelineData.graduation_prediction.years_enrolled} years</span>
+              <div className="flex justify-between items-center py-2 border-b border-white/[0.04]">
+                <span className="text-slate-400">Years Enrolled</span>
+                <span className="text-slate-100 font-semibold">{timelineData.graduation_prediction.years_enrolled} years</span>
               </div>
               <div className="flex justify-between items-center py-2">
-                <span className="text-muted-foreground">Future Terms Needed</span>
-                <span className="text-foreground font-semibold">{timelineData.graduation_prediction.future_terms_needed} {timelineData.graduation_prediction.future_terms_needed === 1 ? 'term' : 'terms'}</span>
+                <span className="text-slate-400">Future Terms Needed</span>
+                <span className="text-slate-100 font-semibold">{timelineData.graduation_prediction.future_terms_needed} {timelineData.graduation_prediction.future_terms_needed === 1 ? 'term' : 'terms'}</span>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
 
           {/* Smart Study Plan */}
-          <Card className="mt-6 glass-card border-border/50">
-            <CardHeader className="pb-3">
+          <div className="mt-6 bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl">
+            <div className="p-6 pb-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <CardTitle className="text-lg font-display flex items-center gap-2">
+                  <div className="w-1 h-4 rounded-full bg-gradient-to-b from-cyan-400 to-blue-500" />
+                  <h3 className="text-sm font-semibold font-display text-slate-100 flex items-center gap-2">
                     <Sparkles className="h-5 w-5 text-purple-500" />
                     Smart Study Plan
-                  </CardTitle>
+                  </h3>
                   {currentSemester && (
                     <span className="text-xs px-2 py-1 rounded-full bg-purple-500/20 text-purple-400">
                       {currentSemester}
@@ -642,12 +663,12 @@ const GraduationTimeline = () => {
                   </Button>
                 </div>
               </div>
-            </CardHeader>
-            <CardContent>
+            </div>
+            <div className="px-6 pb-6">
               {!showSmartPlan ? (
                 <div className="text-center py-8">
-                  <Sparkles className="h-12 w-12 text-muted-foreground mx-auto mb-4 opacity-50" />
-                  <p className="text-muted-foreground mb-4">
+                  <Sparkles className="h-12 w-12 text-slate-500 mx-auto mb-4 opacity-50" />
+                  <p className="text-slate-400 mb-4">
                     Generate a personalized study plan for the current semester based on your completed courses, prerequisites, and seat availability
                   </p>
                   <Button 
@@ -662,8 +683,8 @@ const GraduationTimeline = () => {
               ) : recommendedCourses.length === 0 ? (
                 <div className="text-center py-8">
                   <CheckCircle2 className="h-12 w-12 text-status-completed mx-auto mb-4" />
-                  <p className="text-foreground font-semibold mb-2">You're All Set!</p>
-                  <p className="text-muted-foreground">
+                  <p className="text-slate-100 font-semibold mb-2">You're All Set!</p>
+                  <p className="text-slate-400">
                     {(currentSemester || '').toLowerCase().includes('summer')
                       ? "No summer courses needed! Summer is typically for internships, which you've already completed."
                       : "No additional courses are currently recommended. You're on track for graduation!"}
@@ -672,8 +693,8 @@ const GraduationTimeline = () => {
               ) : (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between mb-3">
-                    <p className="text-sm text-muted-foreground">
-                      Recommended for <span className="font-semibold text-foreground">{currentSemester}</span>
+                    <p className="text-sm text-slate-400">
+                      Recommended for <span className="font-semibold text-slate-100">{currentSemester}</span>
                     </p>
                     <Button 
                       onClick={transferToSeatAvailability}
@@ -687,28 +708,28 @@ const GraduationTimeline = () => {
                   </div>
                   
                   {recommendedCourses.map((course, index) => (
-                    <div key={index} className="glass-card p-4 border border-border/50 rounded-lg hover:border-border transition-colors">
+                    <div key={index} className="bg-slate-900/30 backdrop-blur-sm p-4 border border-white/[0.06] rounded-xl hover:border-white/[0.1] transition-colors">
                       <div className="flex items-start justify-between">
                         <div className="flex-1">
                           <div className="flex items-center gap-2 mb-1">
-                            <span className="font-semibold text-foreground">{course.code}</span>
+                            <span className="font-semibold text-slate-100">{course.code}</span>
                             <Badge variant="secondary" className="text-xs">
                               {course.credits} credits
                             </Badge>
                           </div>
-                          <p className="text-sm text-muted-foreground mb-2">{course.title}</p>
+                          <p className="text-sm text-slate-400 mb-2">{course.title}</p>
                           
                           {course.prerequisites.length > 0 && (
                             <div className="flex items-start gap-2 text-xs">
-                              <span className="text-muted-foreground">Prerequisites:</span>
-                              <span className="text-foreground">{course.prerequisites.join(', ')}</span>
+                              <span className="text-slate-500">Prerequisites:</span>
+                              <span className="text-slate-200">{course.prerequisites.join(', ')}</span>
                             </div>
                           )}
                           
                           {course.corequisites.length > 0 && (
                             <div className="flex items-start gap-2 text-xs mt-1">
-                              <span className="text-muted-foreground">Corequisites:</span>
-                              <span className="text-foreground">{course.corequisites.join(', ')}</span>
+                              <span className="text-slate-500">Corequisites:</span>
+                              <span className="text-slate-200">{course.corequisites.join(', ')}</span>
                             </div>
                           )}
                         </div>
@@ -717,15 +738,15 @@ const GraduationTimeline = () => {
                     </div>
                   ))}
                   
-                  <div className="pt-3 border-t border-border/50">
-                    <p className="text-xs text-muted-foreground text-center">
+                  <div className="pt-3 border-t border-white/[0.04]">
+                    <p className="text-xs text-slate-500 text-center">
                       Total: {recommendedCourses.reduce((sum, c) => sum + c.credits, 0)} credits • {recommendedCourses.length} courses
                     </p>
                   </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </div>
       </div>
     </div>

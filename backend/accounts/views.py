@@ -277,3 +277,24 @@ def get_my_advisor(request):
         return Response({'advisor_name': full_name})
 
     return Response({'advisor_name': None})
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def platform_stats(request):
+    """
+    GET /api/auth/platform-stats/
+    Returns public platform statistics for the login page.
+    No authentication required.
+    """
+    from flowchart.models import Course
+    students = User.objects.filter(user_type='student').count()
+    advisors = User.objects.filter(user_type='advisor').count()
+    courses  = Course.objects.count()
+    programs = Program.objects.count()
+    return Response({
+        'students': students,
+        'advisors': advisors,
+        'courses': courses,
+        'programs': programs,
+    })

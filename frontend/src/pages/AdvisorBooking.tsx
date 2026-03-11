@@ -80,7 +80,6 @@ interface Appointment {
   advisor_meeting_notes?: string;
   feedback_rating: number;
   feedback_comment?: string;
-  rejection_reason?: string;
   booked_by: string;
   colleague_emails?: string[];
   created_at: string;
@@ -750,12 +749,8 @@ const AdvisorBooking = () => {
   today.setHours(0, 0, 0, 0);
 
   const upcomingAppointments = appointments
-    .filter((a) => {
-      if (!["confirmed", "pending", "reschedule_pending"].includes(a.status)) return false;
-      // Exclude expired pending/reschedule_pending
-      if (["pending", "reschedule_pending"].includes(a.status) && new Date() >= new Date(`${a.date}T${a.time}`)) return false;
-      return new Date(a.date) >= today;
-    })
+    .filter((a) => a.status === "confirmed")
+    .filter((a) => new Date(a.date) >= today)
     .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
 
   const filteredPastAppointments = appointments
@@ -1268,7 +1263,7 @@ const AdvisorBooking = () => {
                   return (
                     <div
                       key={day.toISOString()}
-                      className={`min-h-[120px] p-1 rounded border text-xs
+                      className={`min-h-[80px] p-1 rounded border text-xs
                         ${isToday ? "border-primary bg-primary/5" : "border-border"}
                         ${holiday ? "bg-red-50" : ""}
                         ${isWeekend ? "bg-muted/40" : ""}
@@ -1291,13 +1286,7 @@ const AdvisorBooking = () => {
                           <div
                             key={apt.id}
                             className={`${getCalColor(apt)} text-white rounded px-1 truncate cursor-pointer hover:opacity-80 transition-opacity`}
-                            title={`${fmtTime(apt.time)} — ${apt.advisor_name} (${
-                              apt.status === "cancelled"
-                                ? apt.rejection_reason?.startsWith("Advisor Cancelled:")
-                                  ? "Cancelled by Advisor"
-                                  : "Cancelled by Student"
-                                : apt.status
-                            })`}
+                            title={`${fmtTime(apt.time)} — ${apt.advisor_name} (${apt.status})`}
                             onClick={() => {
                               setSelectedAppointment(apt);
                               setShowDetailsDialog(true);

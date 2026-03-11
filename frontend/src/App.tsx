@@ -4,6 +4,17 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ScheduleProvider } from "@/contexts/ScheduleContext";
+
+// Clear auth tokens when the user closes the browser without "Remember Me"
+const sessionLive = sessionStorage.getItem('session_live');
+const rememberMe  = localStorage.getItem('remember_me');
+if (!sessionLive && rememberMe !== 'true') {
+  ['access_token', 'refresh_token', 'user', 'user_id', 'user_type', 'is_advisor', 'remember_me'].forEach(
+    k => localStorage.removeItem(k)
+  );
+}
+// Keep the flag alive while this tab is open
+if (sessionLive) sessionStorage.setItem('session_live', '1');
 import Login from "./pages/Login";
 import DashboardLayout from "./components/layout/DashboardLayout";
 import ManagerLayout from "./components/layout/ManagerLayout";

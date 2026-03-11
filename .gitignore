@@ -29,6 +29,10 @@ __pycache__/
 # Streamlit prototypes - keep locally, don't push to GitHub
 _streamlit_prototypes/
 
+# Design prototypes - local reference only, team doesn't need these
+design-prototype/
+design-prototype1/
+
 # CSV export files (keep sample data if needed, ignore personal data)
 *_export.csv
 Transcript*.csv

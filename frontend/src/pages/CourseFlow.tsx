@@ -78,6 +78,32 @@ const CourseFlow = () => {
   
   const cyRef = useRef<HTMLDivElement>(null);
   const cyInstance = useRef<cytoscape.Core | null>(null);
+
+  // Take over the full main area — hide parent scroll & padding so CourseFlow is seamless
+  useEffect(() => {
+    const wrapper = document.querySelector('main.flex-1') as HTMLElement | null;
+    const innerWrap = wrapper?.querySelector(':scope > div') as HTMLElement | null;
+
+    const origOverflow = wrapper?.style.overflow ?? '';
+    const origPadding = innerWrap?.style.padding ?? '';
+    const origMaxWidth = innerWrap?.style.maxWidth ?? '';
+
+    if (wrapper) {
+      wrapper.style.overflow = 'hidden';
+    }
+    if (innerWrap) {
+      innerWrap.style.padding = '0';
+      innerWrap.style.maxWidth = 'none';
+    }
+
+    return () => {
+      if (wrapper) wrapper.style.overflow = origOverflow;
+      if (innerWrap) {
+        innerWrap.style.padding = origPadding;
+        innerWrap.style.maxWidth = origMaxWidth;
+      }
+    };
+  }, []);
   const selectedNodesRef = useRef<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -866,15 +892,13 @@ const CourseFlow = () => {
   }
 
   return (
-    <div className="relative h-screen overflow-hidden" style={{
-      background: 'linear-gradient(135deg, #1e3c72 0%, #2a5298 100%)'
-    }}>
+    <div className="relative overflow-hidden" style={{ width: '100%', height: '100vh' }}>
       {/* Header */}
-      <div className="bg-black/30 p-5 text-center border-b-[3px] border-white/20 relative">
+      <div className="bg-slate-900/40 backdrop-blur-xl p-5 text-center border-b border-white/[0.06] relative">
         {/* Unmatched Courses Button - Top Left */}
         {unmatchedCourses.length > 0 && (
           <Button
-            className="absolute left-5 top-14 px-4 py-2 text-sm font-bold bg-blue-600/90 hover:bg-blue-600 transition-all duration-300 border-none shadow-lg hover:-translate-y-0.5 hover:shadow-xl"
+            className="absolute left-5 top-14 px-4 py-2 text-sm font-bold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 border border-cyan-500/20 transition-all duration-300 shadow-lg hover:-translate-y-0.5 hover:shadow-xl rounded-xl"
             onClick={() => setShowUnmatchedModal(true)}
           >
             Unmatched Courses ({unmatchedCourses.length})
@@ -884,7 +908,7 @@ const CourseFlow = () => {
         {/* Major Selection Indicator for Advisors */}
         {tempSelectedMajor && localStorage.getItem("user_type") === 'advisor' && (
           <Button
-            className="absolute left-5 top-3 px-2 py-1 text-xs bg-purple-600/80 hover:bg-purple-600 transition-all duration-300 border-none shadow-md"
+            className="absolute left-5 top-3 px-2 py-1 text-xs bg-purple-500/20 hover:bg-purple-500/30 text-purple-400 border border-purple-500/20 transition-all duration-300 shadow-md rounded-lg"
             onClick={() => setShowMajorSelectModal(true)}
             title={`Viewing: ${MAJOR_NAMES[tempSelectedMajor]} — click to change`}
           >
@@ -892,13 +916,13 @@ const CourseFlow = () => {
           </Button>
         )}
         
-        <h1 className="text-3xl font-bold text-white mb-1">
+        <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent mb-1">
           {data?.major ? 
-            `${MAJOR_NAMES[data.major] || data.major} - Academic Flow Chart` : 
+            `${MAJOR_NAMES[data.major] || data.major} – Academic Flow Chart` : 
             'Academic Flow Chart'
           }
         </h1>
-        <p className="text-lg text-white/90">
+        <p className="text-lg text-slate-400">
           Total Credits: {data?.total_credits_required ?? data?.courses?.reduce((sum, c) => sum + (c.credits || 0), 0) ?? 0} | Total Courses: {data?.courses?.length || 0}
         </p>
       </div>
@@ -906,20 +930,20 @@ const CourseFlow = () => {
       {/* Toggle Buttons - Top Right */}
       <div className="fixed top-[60px] right-5 z-[1001] flex gap-3">
         <Button 
-          className={`px-4 py-2 text-sm font-bold transition-all duration-300 border-none shadow-lg ${
+          className={`px-4 py-2 text-sm font-bold transition-all duration-300 shadow-lg rounded-xl hover:-translate-y-0.5 hover:shadow-xl ${
             showLegend 
-              ? 'bg-green-600/90 hover:bg-green-600 hover:-translate-y-0.5 hover:shadow-xl' 
-              : 'bg-blue-600/90 hover:bg-blue-600 hover:-translate-y-0.5 hover:shadow-xl'
+              ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/20' 
+              : 'bg-slate-900/60 backdrop-blur-xl text-slate-300 border border-white/[0.08] hover:text-white'
           }`}
           onClick={() => setShowLegend(!showLegend)}
         >
           Legend
         </Button>
         <Button 
-          className={`px-4 py-2 text-sm font-bold transition-all duration-300 border-none shadow-lg ${
+          className={`px-4 py-2 text-sm font-bold transition-all duration-300 shadow-lg rounded-xl hover:-translate-y-0.5 hover:shadow-xl ${
             showZoomControls 
-              ? 'bg-green-600/90 hover:bg-green-600 hover:-translate-y-0.5 hover:shadow-xl' 
-              : 'bg-blue-600/90 hover:bg-blue-600 hover:-translate-y-0.5 hover:shadow-xl'
+              ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/20' 
+              : 'bg-slate-900/60 backdrop-blur-xl text-slate-300 border border-white/[0.08] hover:text-white'
           }`}
           onClick={() => setShowZoomControls(!showZoomControls)}
         >
@@ -939,7 +963,7 @@ const CourseFlow = () => {
             height: '2550px',  // Increased to accommodate Y5
             minWidth: '2600px',
             position: 'relative',
-            background: '#1a1a2e',
+            background: 'transparent',
             transformOrigin: 'top left'
           }} 
         />
@@ -947,9 +971,9 @@ const CourseFlow = () => {
 
       {/* Zoom Controls - Bottom Right (toggleable) */}
       {showZoomControls && (
-        <div className="fixed bottom-20 right-8 z-[1000] bg-[#0d47a1]/95 p-2 rounded-lg shadow-2xl border-2 border-[#64b5f6]/60">
+        <div className="fixed bottom-20 right-8 z-[1000] bg-slate-900/80 backdrop-blur-xl p-2 rounded-xl shadow-2xl border border-white/[0.08]">
           <h3 className="mb-3 text-lg text-white">
-            Zoom: <span className="text-[#90caf9] font-bold">{currentZoom.toFixed(1)}x</span>
+            Zoom: <span className="text-cyan-400 font-bold">{currentZoom.toFixed(1)}x</span>
           </h3>
           <input 
             type="range" 
@@ -958,11 +982,11 @@ const CourseFlow = () => {
             step="0.1" 
             value={currentZoom}
             onChange={(e) => handleZoomChange(parseFloat(e.target.value))}
-            className="w-[150px] h-1 bg-[#42a5f5]/30 rounded-md outline-none cursor-pointer appearance-none
+            className="w-[150px] h-1 bg-cyan-500/30 rounded-md outline-none cursor-pointer appearance-none
               [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-[18px] [&::-webkit-slider-thumb]:h-[18px] 
-              [&::-webkit-slider-thumb]:bg-[#42a5f5] [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:cursor-pointer
+              [&::-webkit-slider-thumb]:bg-cyan-400 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:cursor-pointer
               [&::-webkit-slider-thumb]:shadow-md
-              [&::-moz-range-thumb]:w-[18px] [&::-moz-range-thumb]:h-[18px] [&::-moz-range-thumb]:bg-[#42a5f5] 
+              [&::-moz-range-thumb]:w-[18px] [&::-moz-range-thumb]:h-[18px] [&::-moz-range-thumb]:bg-cyan-400 
               [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:cursor-pointer [&::-moz-range-thumb]:border-none
               [&::-moz-range-thumb]:shadow-md"
           />
@@ -971,8 +995,8 @@ const CourseFlow = () => {
 
       {/* Legend - Top Right below buttons (toggleable) */}
       {showLegend && (
-        <div className="fixed top-[120px] right-8 z-[1000] bg-[#0d47a1]/95 p-3 rounded-lg max-w-[160px] border-2 border-[#64b5f6]/60 text-[0.85em]">
-          <h4 className="mb-2 text-[0.95em] text-[#90caf9] font-semibold">Course Status</h4>
+        <div className="fixed top-[120px] right-8 z-[1000] bg-slate-900/80 backdrop-blur-xl p-3 rounded-xl max-w-[160px] border border-white/[0.08] text-[0.85em]">
+          <h4 className="mb-2 text-[0.95em] text-cyan-400 font-semibold">Course Status</h4>
           <div className="space-y-1.5">
             <div className="flex items-center">
               <div className="w-6 h-4 rounded bg-[#2c3e50] border-4 border-[#10b981] mr-2 flex-shrink-0" />
@@ -992,7 +1016,7 @@ const CourseFlow = () => {
             </div>
           </div>
           
-          <h4 className="mb-2 mt-3 text-[0.95em] text-[#90caf9] font-semibold border-t border-white/20 pt-2">Arrows</h4>
+          <h4 className="mb-2 mt-3 text-[0.95em] text-cyan-400 font-semibold border-t border-white/[0.06] pt-2">Arrows</h4>
           <div className="space-y-1.5">
             <div className="flex items-center">
               <div className="w-6 flex-shrink-0 mr-2">
@@ -1019,7 +1043,7 @@ const CourseFlow = () => {
       {/* Tooltip */}
       {tooltipContent.length > 0 && (
         <div 
-          className="fixed z-[10000] bg-[#0d47a1]/98 text-white p-4 rounded-lg border-2 border-[#64b5f6]/80 w-[220px] shadow-2xl flex flex-col"
+          className="fixed z-[10000] bg-slate-900/90 backdrop-blur-xl text-white p-4 rounded-xl border border-cyan-500/20 w-[220px] shadow-2xl flex flex-col"
           style={{ 
             left: `${tooltipPosition.x}px`, 
             top: `${tooltipPosition.y}px`,
@@ -1030,7 +1054,7 @@ const CourseFlow = () => {
           <div className="overflow-y-auto flex-1">
             {tooltipContent.map((course, idx) => (
             <div key={idx} className={idx > 0 ? "mt-4 pt-4 border-t border-white/30" : ""}>
-              <h3 className="m-0 mb-2.5 text-[#90caf9] text-lg">{course.label}</h3>
+              <h3 className="m-0 mb-2.5 text-cyan-400 text-lg">{course.label}</h3>
               <p className="my-1.5 text-[0.95em]"><strong>{course.title}</strong></p>
               <p className="my-1.5 text-[0.95em]">Credits: {course.credits || 3}</p>
               <div 
@@ -1088,9 +1112,9 @@ const CourseFlow = () => {
       {/* Major Selection Modal for Advisors */}
       {showMajorSelectModal && (
         <div className="fixed inset-0 bg-black/70 z-[20000] flex items-center justify-center p-4">
-          <div className="bg-[#1e3c72] rounded-lg shadow-2xl max-w-md w-full overflow-hidden">
+          <div className="bg-slate-900/95 backdrop-blur-xl rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-white/[0.08]">
             {/* Modal Header */}
-            <div className="bg-[#0d47a1] p-6 border-b-2 border-white/20">
+            <div className="bg-slate-800/50 p-6 border-b border-white/[0.06]">
               <h2 className="text-2xl font-bold text-white mb-2">Select Student's Major</h2>
               <p className="text-white/80 text-sm">
                 This student doesn't have a program assigned. Please select which major's flowchart to view:
@@ -1103,7 +1127,7 @@ const CourseFlow = () => {
                 {Object.entries(MAJOR_NAMES).map(([code, name]) => (
                   <Button
                     key={code}
-                    className="w-full py-4 text-left justify-start text-lg font-semibold bg-blue-600/90 hover:bg-blue-600 transition-all duration-300 border-none shadow-lg hover:-translate-y-0.5 hover:shadow-xl"
+                    className="w-full py-4 text-left justify-start text-lg font-semibold bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/15 transition-all duration-300 shadow-lg hover:-translate-y-0.5 hover:shadow-xl rounded-xl"
                     onClick={() => handleMajorSelection(code)}
                   >
                     {name}
@@ -1121,9 +1145,9 @@ const CourseFlow = () => {
 
       {showUnmatchedModal && (
         <div className="fixed inset-0 bg-black/70 z-[20000] flex items-center justify-center p-4">
-          <div className="bg-[#1e3c72] rounded-lg shadow-2xl max-w-3xl w-full max-h-[80vh] overflow-hidden flex flex-col">
+          <div className="bg-slate-900/95 backdrop-blur-xl rounded-2xl shadow-2xl max-w-3xl w-full max-h-[80vh] overflow-hidden flex flex-col border border-white/[0.08]">
             {/* Modal Header */}
-            <div className="bg-[#0d47a1] p-4 border-b-2 border-white/20">
+            <div className="bg-slate-800/50 p-4 border-b border-white/[0.06]">
               <div className="flex justify-between items-center">
                 <h2 className="text-2xl font-bold text-white">Unmatched Courses</h2>
                 <Button
@@ -1143,7 +1167,7 @@ const CourseFlow = () => {
             <div className="p-4 overflow-y-auto flex-1">
               {unmatchedCourses.map((course, idx) => {
                 return (
-                  <div key={idx} className="bg-[#2a5298]/50 p-4 rounded-lg mb-3 border border-white/20">
+                  <div key={idx} className="bg-white/[0.03] p-4 rounded-xl mb-3 border border-white/[0.06]">
                     <div className="flex justify-between items-start mb-3">
                       <div className="flex-1">
                         <h3 className="text-white font-bold text-lg">
@@ -1180,7 +1204,7 @@ const CourseFlow = () => {
                       Assign to category:
                     </label>
                     <select
-                      className="w-full bg-[#0d47a1] text-white p-2 rounded border border-white/30 focus:outline-none focus:border-white/60"
+                      className="w-full bg-slate-800/60 text-white p-2 rounded-lg border border-white/[0.08] focus:outline-none focus:border-cyan-500/30"
                       value={Array.from(courseMapping.entries()).find(([_, code]) => code === course.course_code)?.[0] || ""}
                       onChange={(e) => {
                         const newMapping = new Map(courseMapping);
@@ -1257,7 +1281,7 @@ const CourseFlow = () => {
             </div>
 
             {/* Modal Footer with Save Button */}
-            <div className="bg-[#0d47a1] p-4 border-t-2 border-white/20 flex justify-end gap-3">
+            <div className="bg-slate-800/50 p-4 border-t border-white/[0.06] flex justify-end gap-3">
               <Button
                 className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2"
                 onClick={() => {

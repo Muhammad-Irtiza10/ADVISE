@@ -428,94 +428,6 @@ def cancel_appointment(request, appointment_id):
     return Response({'message': 'Appointment cancelled successfully'})
 
 
-@api_view(['PATCH'])
-@permission_classes([IsAuthenticated])
-def cancel_appointment_by_datetime(request):
-    """
-    Cancel an appointment by date and time instead of ID.
-    Body: { "date": "2026-03-11", "time": "11:45", "reason": "..." }
-    Looks up the appointment automatically — no ID needed.
-    """
-    date_str = request.data.get('date', '').strip()
-    time_str = request.data.get('time', '').strip()
-    reason = request.data.get('reason', '').strip()
-
-    if not date_str or not time_str:
-        return Response(
-            {'error': 'Both date (YYYY-MM-DD) and time (HH:MM) are required'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-    if not reason:
-        return Response(
-            {'error': 'A cancellation reason is required'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-
-    try:
-        appt_date = datetime.date.fromisoformat(date_str)
-    except ValueError:
-        return Response({'error': 'Invalid date format. Use YYYY-MM-DD'}, status=status.HTTP_400_BAD_REQUEST)
-
-    # Normalise time string — accept "11:45 AM", "11:45", "11:45:00"
-    import re as _re
-    time_str_clean = time_str.strip()
-    # Try parsing with AM/PM first, then 24-hour
-    appt_time = None
-    for fmt in ('%I:%M %p', '%I:%M%p', '%H:%M', '%H:%M:%S'):
-        try:
-            appt_time = datetime.datetime.strptime(time_str_clean.upper(), fmt).time()
-            break
-        except ValueError:
-            continue
-    if appt_time is None:
-        return Response({'error': f'Invalid time format: {time_str}. Use HH:MM or HH:MM AM/PM'}, status=status.HTTP_400_BAD_REQUEST)
-
-    # Find matching appointment
-    appointment = Appointment.objects.filter(
-        student=request.user,
-        date=appt_date,
-        time=appt_time,
-        status__in=['pending', 'confirmed', 'reschedule_pending']
-    ).first()
-
-    if not appointment:
-        # Try to find any appointment on that date to give a helpful message
-        same_day = Appointment.objects.filter(
-            student=request.user,
-            date=appt_date,
-        ).values_list('time', 'status')
-        if same_day:
-            times = ', '.join(f"{t.strftime('%I:%M %p')} ({s})" for t, s in same_day)
-            return Response(
-                {'error': f'No cancellable appointment found at {time_str} on {date_str}. Appointments on that date: {times}'},
-                status=status.HTTP_404_NOT_FOUND
-            )
-        return Response(
-            {'error': f'No cancellable appointment found on {date_str} at {time_str}'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-
-    # 15-minute buffer check
-    appt_naive = datetime.datetime.combine(appointment.date, appointment.time)
-    appt_aware = timezone.make_aware(appt_naive)
-    if timezone.now() >= appt_aware - datetime.timedelta(minutes=15):
-        return Response(
-            {'error': 'Cannot cancel within 15 minutes of the appointment time'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-
-    appointment.status = 'cancelled'
-    appointment.rejection_reason = reason
-    appointment.save()
-
-    try:
-        send_appointment_cancellation(appointment, reason)
-    except Exception as e:
-        print(f"[CANCEL BY DATETIME] Email notification failed: {e}")
-
-    return Response({'message': f'Appointment on {date_str} at {time_str} cancelled successfully'})
-
-
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def submit_feedback(request, appointment_id):
@@ -755,6 +667,14 @@ def get_my_schedule(request):
 # ========================================
 # EXTENDED APIS - MISSING FEATURES FROM STREAMLIT APP
 # ========================================
+
+def get_advisor_for_user(user):
+    """Helper function to get Advisor object for a user"""
+    try:
+        return Advisor.objects.get(user=user, is_active=True)
+    except Advisor.DoesNotExist:
+        return None
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])

@@ -3,8 +3,6 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
@@ -15,12 +13,12 @@ import {
   Search,
   ChevronUp,
   ChevronDown,
-  MessageSquare,
   BarChart3,
   ThumbsUp,
   ThumbsDown,
   Inbox,
   Loader2,
+  CheckCircle2,
 } from "lucide-react";
 
 // ---------- types ----------
@@ -152,7 +150,7 @@ export default function Feedback() {
 
   return (
     <div className="space-y-6 p-6">
-      <div>
+      <div className="text-center">
         <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
           ADVISE Feedback
         </h1>
@@ -164,27 +162,39 @@ export default function Feedback() {
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
       ) : (
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className={`grid w-full max-w-md ${isAdmin ? 'grid-cols-2' : 'grid-cols-1'}`}>
-            <TabsTrigger value="feedback" className="gap-1.5">
-              <MessageSquare className="h-4 w-4" /> Submit Feedback
-            </TabsTrigger>
-            {isAdmin && (
-              <TabsTrigger value="admin" className="gap-1.5">
-                <BarChart3 className="h-4 w-4" /> Admin Dashboard
-              </TabsTrigger>
-            )}
-        </TabsList>
-
-          <TabsContent value="feedback">
-            <FeedbackForm />
-          </TabsContent>
+        <div className="space-y-6">
+          {/* Admin toggle */}
           {isAdmin && (
-            <TabsContent value="admin">
-              <AdminPanel />
-            </TabsContent>
+            <div className="flex justify-center">
+              <div className="inline-flex rounded-xl bg-white/[0.02] border border-white/[0.06] p-1 gap-1">
+                <button
+                  onClick={() => setActiveTab("feedback")}
+                  className={`px-5 py-2 rounded-lg text-sm font-medium transition-all ${
+                    activeTab === "feedback"
+                      ? "bg-cyan-500/10 text-cyan-400 border border-cyan-500/15 shadow-[0_0_15px_rgba(6,182,212,0.06)]"
+                      : "text-slate-500 hover:text-slate-400"
+                  }`}
+                >
+                  Submit Feedback
+                </button>
+                <button
+                  onClick={() => setActiveTab("admin")}
+                  className={`px-5 py-2 rounded-lg text-sm font-medium transition-all ${
+                    activeTab === "admin"
+                      ? "bg-cyan-500/10 text-cyan-400 border border-cyan-500/15 shadow-[0_0_15px_rgba(6,182,212,0.06)]"
+                      : "text-slate-500 hover:text-slate-400"
+                  }`}
+                >
+                  <BarChart3 className="h-4 w-4 inline mr-1.5" />
+                  Admin Dashboard
+                </button>
+              </div>
+            </div>
           )}
-        </Tabs>
+
+          {activeTab === "feedback" && <FeedbackForm />}
+          {activeTab === "admin" && isAdmin && <AdminPanel />}
+        </div>
       )}
     </div>
   );
@@ -197,6 +207,7 @@ function FeedbackForm() {
   const [email, setEmail] = useState("");
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [rating, setRating] = useState(0);
+  const [hover, setHover] = useState(0);
   const [feedback, setFeedback] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [success, setSuccess] = useState(false);
@@ -287,80 +298,133 @@ function FeedbackForm() {
   };
 
   return (
-    <Card className="max-w-2xl glass-card">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-lg">
-          📝 Feedback Form
-        </CardTitle>
-        <CardDescription>Your feedback helps us improve ADVISE</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        {success && (
-          <div className="rounded-lg bg-success/10 border border-success/30 p-3 text-sm text-success flex items-center gap-2">
-            ✅ Feedback submitted successfully! Check your email for confirmation.
-          </div>
-        )}
+    <div className="max-w-2xl mx-auto">
+      {/* Success Banner */}
+      {success && (
+        <div className="mb-6 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/20 p-4 flex items-center gap-3">
+          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+          <p className="text-sm text-emerald-400">
+            Thank you! Your feedback has been submitted. Check your email for confirmation.
+          </p>
+        </div>
+      )}
 
+      {/* Form Card */}
+      <div className="glass-card rounded-2xl p-8 space-y-6">
         {/* Email */}
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Student Email *</label>
+        <div>
+          <label className="block text-[10px] font-medium text-slate-500 mb-2 uppercase tracking-[0.15em]">
+            Email
+          </label>
           <Input
             type="email"
             placeholder="Enter your university email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className={errors.email ? "border-destructive" : ""}
+            className={`bg-slate-800/25 border-white/[0.04] rounded-xl ${errors.email ? "border-destructive" : ""}`}
           />
-          {errors.email && <p className="text-xs text-destructive">{errors.email}</p>}
+          {errors.email && <p className="text-xs text-destructive mt-1">{errors.email}</p>}
         </div>
 
         {/* Category */}
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Category</label>
-          <Select value={category} onValueChange={setCategory}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {CATEGORIES.map((c) => (
-                <SelectItem key={c} value={c}>{c}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div>
+          <label className="block text-[10px] font-medium text-slate-500 mb-2 uppercase tracking-[0.15em]">
+            Category
+          </label>
+          <div className="grid grid-cols-4 gap-2">
+            {CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategory(cat)}
+                className={`px-4 py-2.5 rounded-xl text-[11px] font-medium transition-all ${
+                  category === cat
+                    ? "bg-cyan-500/10 text-cyan-400 border border-cyan-500/15 shadow-[0_0_15px_rgba(6,182,212,0.06)]"
+                    : "bg-white/[0.02] text-slate-500 border border-white/[0.04] hover:text-slate-400"
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* Rating */}
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Rating *</label>
-          <StarRating value={rating} onChange={setRating} />
-          {errors.rating && <p className="text-xs text-destructive">{errors.rating}</p>}
+        {/* Star Rating */}
+        <div>
+          <label className="block text-[10px] font-medium text-slate-500 mb-3 uppercase tracking-[0.15em]">
+            Rating
+          </label>
+          <div className="flex items-center gap-2 justify-center">
+            {[1, 2, 3, 4, 5].map((s) => (
+              <button
+                key={s}
+                type="button"
+                className="p-1 transition-transform hover:scale-110"
+                onMouseEnter={() => setHover(s)}
+                onMouseLeave={() => setHover(0)}
+                onClick={() => setRating(s)}
+              >
+                <Star
+                  className={`w-8 h-8 transition-colors ${
+                    s <= (hover || rating)
+                      ? "fill-amber-400 text-amber-400"
+                      : "text-slate-700"
+                  }`}
+                />
+              </button>
+            ))}
+          </div>
+          {rating > 0 && (
+            <p className="text-center text-[10px] text-slate-500 mt-2">
+              {["", "Poor", "Fair", "Good", "Very Good", "Excellent"][rating]}
+            </p>
+          )}
+          {errors.rating && <p className="text-xs text-destructive text-center mt-1">{errors.rating}</p>}
         </div>
 
         {/* Feedback */}
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Feedback *</label>
-          <Textarea
-            placeholder="Share your thoughts, suggestions, or concerns..."
-            className={`min-h-[150px] ${errors.feedback ? "border-destructive" : ""}`}
+        <div>
+          <label className="block text-[10px] font-medium text-slate-500 mb-2 uppercase tracking-[0.15em]">
+            Your Feedback
+          </label>
+          <textarea
             value={feedback}
             onChange={(e) => setFeedback(e.target.value)}
+            rows={4}
+            placeholder="Tell us what you think..."
+            className={`w-full px-4 py-3 bg-slate-800/40 border border-white/[0.06] rounded-xl text-sm text-slate-200 placeholder:text-slate-600 outline-none focus:border-cyan-500/20 resize-none transition-colors ${
+              errors.feedback ? "border-destructive" : ""
+            }`}
           />
-          {errors.feedback && <p className="text-xs text-destructive">{errors.feedback}</p>}
+          {errors.feedback && <p className="text-xs text-destructive mt-1">{errors.feedback}</p>}
         </div>
 
-        <Button className="w-full" onClick={handleSubmit} disabled={submitting}>
+        {/* Submit */}
+        <button
+          type="button"
+          onClick={handleSubmit}
+          disabled={submitting}
+          className="w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500
+                     text-white font-semibold text-sm
+                     hover:shadow-[0_0_30px_rgba(6,182,212,0.2)]
+                     active:scale-[0.98] transition-all duration-300
+                     flex items-center justify-center gap-2
+                     disabled:opacity-50 disabled:cursor-not-allowed"
+        >
           {submitting ? (
             <>
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
               Submitting…
             </>
           ) : (
             <>
-              <Send className="h-4 w-4 mr-2" /> 
+              <Send className="w-4 h-4" />
               Submit Feedback
             </>
           )}
-        </Button>
-      </CardContent>
-    </Card>
+        </button>
+      </div>
+    </div>
   );
 }
 
