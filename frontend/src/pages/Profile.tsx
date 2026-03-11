@@ -1,5 +1,4 @@
 import { User, Mail, Phone, MapPin, Building, GraduationCap, Calendar, Edit2, Loader2 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useState, useEffect } from "react";
 
@@ -288,173 +287,172 @@ const Profile = () => {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-screen">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        <Loader2 className="w-8 h-8 animate-spin text-cyan-400" />
       </div>
     );
   }
   return (
-    <div className="p-8 max-w-4xl mx-auto">
+    <div className="max-w-4xl mx-auto space-y-6">
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-display font-bold text-foreground mb-2">My Profile</h1>
-        <p className="text-muted-foreground">Manage your personal and academic information</p>
+      <div>
+        <h1 className="text-2xl font-bold font-display text-slate-100 mb-1">My Profile</h1>
+        <p className="text-sm text-slate-500">Manage your personal and academic information</p>
       </div>
 
       {/* Profile Card */}
-      <Card className="glass-card border-border/50 mb-6">
-        <CardContent className="p-8">
-          <div className="flex flex-col md:flex-row items-start gap-8">
-            {/* Avatar */}
-            <div className="relative">
-              <div className="w-32 h-32 rounded-2xl bg-gradient-to-br from-primary/30 to-primary/10 flex items-center justify-center border-2 border-primary/20 overflow-hidden">
-                {studentInfo.profilePicture ? (
-                  <img 
-                    src={`http://localhost:8000${studentInfo.profilePicture}`}
-                    alt="Profile"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <span className="text-4xl font-display font-bold text-primary">
-                    {getInitials(studentInfo.name)}
-                  </span>
-                )}
+      <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl p-8">
+        <div className="flex flex-col md:flex-row items-start gap-8">
+          {/* Avatar */}
+          <div className="relative">
+            <div className="w-28 h-28 rounded-2xl bg-gradient-to-br from-cyan-400/20 to-blue-500/20 flex items-center justify-center border border-cyan-500/20 overflow-hidden shadow-[0_0_30px_rgba(6,182,212,0.1)]">
+              {studentInfo.profilePicture ? (
+                <img 
+                  src={`http://localhost:8000${studentInfo.profilePicture}`}
+                  alt="Profile"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="text-3xl font-display font-bold gradient-text">
+                  {getInitials(studentInfo.name)}
+                </span>
+              )}
+            </div>
+            <input
+              type="file"
+              id="profile-picture-upload"
+              accept="image/*"
+              onChange={handleProfilePictureUpload}
+              className="hidden"
+            />
+            <label
+              htmlFor="profile-picture-upload"
+              className="absolute -bottom-2 -right-2 p-2 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-500 text-white hover:shadow-[0_0_15px_rgba(6,182,212,0.3)] transition-all cursor-pointer"
+            >
+              {isUploading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Edit2 className="w-3.5 h-3.5" />
+              )}
+            </label>
+          </div>
+
+          {/* Basic Info */}
+          <div className="flex-1">
+            <div className="flex items-start justify-between mb-4">
+              <div>
+                <h2 className="text-xl font-bold font-display text-slate-100">{studentInfo.name}</h2>
+                <p className="text-sm text-slate-500">{studentInfo.studentId}</p>
               </div>
-              <input
-                type="file"
-                id="profile-picture-upload"
-                accept="image/*"
-                onChange={handleProfilePictureUpload}
-                className="hidden"
-              />
-              <label
-                htmlFor="profile-picture-upload"
-                className="absolute -bottom-2 -right-2 p-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors cursor-pointer"
-              >
-                {isUploading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Edit2 className="w-4 h-4" />
-                )}
-              </label>
+              <span className="px-3 py-1 rounded-full bg-cyan-500/10 text-cyan-400 text-xs font-medium border border-cyan-500/10">
+                {studentInfo.levelStanding}
+              </span>
             </div>
 
-            {/* Basic Info */}
-            <div className="flex-1">
-              <div className="flex items-start justify-between mb-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-xl bg-white/[0.03] border border-white/[0.04]">
+                  <Mail className="w-4 h-4 text-slate-500" />
+                </div>
                 <div>
-                  <h2 className="text-2xl font-display font-bold text-foreground">{studentInfo.name}</h2>
-                  <p className="text-muted-foreground">{studentInfo.studentId}</p>
+                  <p className="text-[10px] text-slate-600 uppercase tracking-wider">Email</p>
+                  <p className="text-sm text-slate-300">{studentInfo.email}</p>
                 </div>
-                <span className="px-4 py-1.5 rounded-full bg-year-1/20 text-year-1 text-sm font-medium">
-                  {studentInfo.levelStanding}
-                </span>
               </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-secondary">
-                    <Mail className="w-4 h-4 text-muted-foreground" />
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Email</p>
-                    <p className="text-sm text-foreground">{studentInfo.email}</p>
-                  </div>
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-xl bg-white/[0.03] border border-white/[0.04]">
+                  <MapPin className="w-4 h-4 text-slate-500" />
                 </div>
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-secondary">
-                    <MapPin className="w-4 h-4 text-muted-foreground" />
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Nationality</p>
-                    <p className="text-sm text-foreground">{studentInfo.nationality}</p>
-                  </div>
+                <div>
+                  <p className="text-[10px] text-slate-600 uppercase tracking-wider">Nationality</p>
+                  <p className="text-sm text-slate-300">{studentInfo.nationality}</p>
                 </div>
               </div>
             </div>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {/* Academic Information */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <Card className="glass-card border-border/50">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-lg font-display flex items-center gap-2">
-              <GraduationCap className="w-5 h-5 text-primary" />
-              Academic Information
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex justify-between py-3 border-b border-border/50">
-              <span className="text-muted-foreground shrink-0">Major</span>
-              <span className="text-foreground font-medium text-right ml-4 max-w-[55%]">{studentInfo.major}</span>
+        <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl overflow-hidden">
+          <div className="px-6 pt-6 pb-3">
+            <div className="flex items-center gap-2">
+              <div className="w-1 h-4 rounded-full bg-gradient-to-b from-cyan-400 to-blue-500" />
+              <GraduationCap className="w-4 h-4 text-cyan-400" />
+              <h3 className="text-sm font-semibold font-display text-slate-100">Academic Information</h3>
             </div>
-            <div className="flex justify-between py-3 border-b border-border/50">
-              <span className="text-muted-foreground">School</span>
-              <span className="text-foreground font-medium text-right text-sm">{studentInfo.school}</span>
+          </div>
+          <div className="px-6 pb-6 space-y-0">
+            <div className="flex justify-between py-3 border-b border-white/[0.04]">
+              <span className="text-sm text-slate-500">Major</span>
+              <span className="text-sm text-slate-300 font-medium text-right ml-4 max-w-[55%]">{studentInfo.major}</span>
             </div>
-            <div className="flex justify-between py-3 border-b border-border/50">
-              <span className="text-muted-foreground">Current GPA</span>
-              <span className="text-foreground font-medium">{studentInfo.gpa}</span>
+            <div className="flex justify-between py-3 border-b border-white/[0.04]">
+              <span className="text-sm text-slate-500">School</span>
+              <span className="text-sm text-slate-300 font-medium text-right">{studentInfo.school}</span>
+            </div>
+            <div className="flex justify-between py-3 border-b border-white/[0.04]">
+              <span className="text-sm text-slate-500">Current GPA</span>
+              <span className="text-sm text-slate-300 font-medium">{studentInfo.gpa}</span>
             </div>
             <div className="flex justify-between py-3">
-              <span className="text-muted-foreground">Academic Advisor</span>
-              <span className="text-foreground font-medium">{advisorName}</span>
+              <span className="text-sm text-slate-500">Academic Advisor</span>
+              <span className="text-sm text-slate-300 font-medium">{advisorName}</span>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
-        <Card className="glass-card border-border/50">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-lg font-display flex items-center gap-2">
-              <Calendar className="w-5 h-5 text-primary" />
-              Enrollment Details
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex justify-between py-3 border-b border-border/50">
-              <span className="text-muted-foreground">Enrollment Date</span>
-              <span className="text-foreground font-medium">{studentInfo.admittedTerm}</span>
+        <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl overflow-hidden">
+          <div className="px-6 pt-6 pb-3">
+            <div className="flex items-center gap-2">
+              <div className="w-1 h-4 rounded-full bg-gradient-to-b from-violet-400 to-purple-500" />
+              <Calendar className="w-4 h-4 text-violet-400" />
+              <h3 className="text-sm font-semibold font-display text-slate-100">Enrollment Details</h3>
             </div>
-            <div className="flex justify-between py-3 border-b border-border/50">
-              <span className="text-muted-foreground">Expected Graduation</span>
-              <span className="text-foreground font-medium">
+          </div>
+          <div className="px-6 pb-6 space-y-0">
+            <div className="flex justify-between py-3 border-b border-white/[0.04]">
+              <span className="text-sm text-slate-500">Enrollment Date</span>
+              <span className="text-sm text-slate-300 font-medium">{studentInfo.admittedTerm}</span>
+            </div>
+            <div className="flex justify-between py-3 border-b border-white/[0.04]">
+              <span className="text-sm text-slate-500">Expected Graduation</span>
+              <span className="text-sm text-slate-300 font-medium">
                 {hasTranscript ? expectedGraduation : "Upload transcript"}
               </span>
             </div>
-            <div className="flex justify-between py-3 border-b border-border/50">
-              <span className="text-muted-foreground">Class Standing</span>
-              <span className="text-foreground font-medium">{studentInfo.levelStanding}</span>
+            <div className="flex justify-between py-3 border-b border-white/[0.04]">
+              <span className="text-sm text-slate-500">Class Standing</span>
+              <span className="text-sm text-slate-300 font-medium">{studentInfo.levelStanding}</span>
             </div>
             <div className="flex justify-between py-3">
-              <span className="text-muted-foreground">Credits Completed</span>
-              <span className="text-foreground font-medium">
+              <span className="text-sm text-slate-500">Credits Completed</span>
+              <span className="text-sm text-slate-300 font-medium">
                 {studentInfo.creditsEarned} / {studentInfo.creditsRequired}
               </span>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
 
-      {/* Contact Information */}
-      <Card className="mt-6 glass-card border-border/50">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg font-display flex items-center gap-2">
-            <Building className="w-5 h-5 text-primary" />
-            Institution
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="p-3 rounded-lg bg-secondary">
-                <Building className="w-5 h-5 text-muted-foreground" />
-              </div>
-              <p className="text-foreground">{studentInfo.school}</p>
-            </div>
+      {/* Institution */}
+      <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl overflow-hidden">
+        <div className="px-6 pt-6 pb-3">
+          <div className="flex items-center gap-2">
+            <div className="w-1 h-4 rounded-full bg-gradient-to-b from-emerald-400 to-teal-500" />
+            <Building className="w-4 h-4 text-emerald-400" />
+            <h3 className="text-sm font-semibold font-display text-slate-100">Institution</h3>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+        <div className="px-6 pb-6">
+          <div className="flex items-center gap-3">
+            <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.04]">
+              <Building className="w-5 h-5 text-slate-500" />
+            </div>
+            <p className="text-slate-300">{studentInfo.school}</p>
+          </div>
+        </div>
+      </div>
     </div>
   );
 };

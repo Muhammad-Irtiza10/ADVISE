@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import AnimatedBackground from "@/components/ui/AnimatedBackground";
 import {
   ShieldCheck,
   BarChart2,
@@ -116,7 +117,9 @@ const ManagerLogin = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#040205] flex relative overflow-hidden">
+    <div className="min-h-screen flex relative overflow-hidden">
+      {/* Shooting stars background */}
+      <AnimatedBackground />
       {/* Background effects */}
       <div className="absolute inset-0 cyber-grid opacity-30 pointer-events-none" />
       <div className="absolute top-0 left-0 w-[600px] h-[600px] bg-red-600/5 rounded-full blur-[120px] pointer-events-none" />
@@ -150,7 +153,7 @@ const ManagerLogin = () => {
 
           <h1 className="text-4xl font-bold text-white leading-tight mb-4">
             Centralized
-            <span className="block gradient-text mt-1">Management Hub</span>
+            <span className="block gradient-text-red mt-1">Management Hub</span>
           </h1>
 
           <p className="text-base text-slate-400 mb-12 max-w-md leading-relaxed">

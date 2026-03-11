@@ -7,12 +7,20 @@ import {
   FileText,
   Users,
   ArrowRight,
-  Loader2
+  Loader2,
+  Sparkles,
+  Flame,
+  Zap,
+  Calculator,
+  GitBranch,
+  CalendarCheck,
+  ClipboardList,
+  MessageCircle,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
+import ProgressRing from "@/components/ui/ProgressRing";
 
 interface TranscriptStats {
   completed: number;
@@ -37,14 +45,9 @@ interface DegreeProgressCategory {
   progress: number;
 }
 
-const quickActions = [
-  { icon: FileText, label: "Upload Transcript", path: "/dashboard/transcript", color: "bg-year-1/20 text-year-1" },
-  { icon: Calendar, label: "View Timeline", path: "/dashboard/timeline", color: "bg-year-2/20 text-year-2" },
-  { icon: Users, label: "Book Tutor", path: "/dashboard/tutors", color: "bg-year-3/20 text-year-3" },
-];
-
 const Dashboard = () => {
   const navigate = useNavigate();
+  const userType = localStorage.getItem("user_type") || "student";
   const [isLoading, setIsLoading] = useState(true);
   const [stats, setStats] = useState({
     completed: 0,
@@ -58,6 +61,24 @@ const Dashboard = () => {
   const [degreeProgress, setDegreeProgress] = useState<DegreeProgressCategory[]>([]);
   const [studentId, setStudentId] = useState<string>("");
   const [loggedInUserName, setLoggedInUserName] = useState("User");
+
+  const quickActions = userType === "advisor"
+    ? [
+        { icon: FileText,      label: "View Transcripts",    path: "/dashboard/transcript",         color: "bg-year-1/20 text-year-1" },
+        { icon: Calendar,      label: "Graduation Timeline", path: "/dashboard/timeline",            color: "bg-year-2/20 text-year-2" },
+        { icon: GitBranch,     label: "Course Flow",         path: "/dashboard/course-flow",         color: "bg-year-3/20 text-year-3" },
+        { icon: Calculator,    label: "GPA Calculator",      path: "/dashboard/gpa-calculator",      color: "bg-year-4/20 text-year-4" },
+        { icon: ClipboardList, label: "Booking Management",  path: "/dashboard/booking-management",  color: "bg-emerald-500/20 text-emerald-400" },
+        { icon: MessageCircle, label: "AI Assistant",        path: "/dashboard/assistant",            color: "bg-violet-500/20 text-violet-400" },
+      ]
+    : [
+        { icon: FileText,    label: "Upload Transcript", path: "/dashboard/transcript",    color: "bg-year-1/20 text-year-1" },
+        { icon: Calendar,    label: "View Timeline",     path: "/dashboard/timeline",       color: "bg-year-2/20 text-year-2" },
+        { icon: Users,       label: "Book Tutor",        path: "/dashboard/tutors",         color: "bg-year-3/20 text-year-3" },
+        { icon: CalendarCheck, label: "Book Advisor",    path: "/dashboard/appointments",   color: "bg-year-4/20 text-year-4" },
+        { icon: Calculator,  label: "GPA Calculator",    path: "/dashboard/gpa-calculator", color: "bg-emerald-500/20 text-emerald-400" },
+        { icon: GitBranch,   label: "Course Flow",       path: "/dashboard/course-flow",    color: "bg-violet-500/20 text-violet-400" },
+      ];
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -243,50 +264,115 @@ setStudentId(currentStudentId);
 
   if (isLoading) {
     return (
-      <div className="p-8 flex items-center justify-center min-h-[60vh]">
+      <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
-          <Loader2 className="h-12 w-12 text-primary animate-spin mx-auto mb-4" />
-          <p className="text-muted-foreground">Loading dashboard...</p>
+          <Loader2 className="h-10 w-10 text-cyan-400 animate-spin mx-auto mb-4" />
+          <p className="text-sm text-slate-500">Loading dashboard...</p>
         </div>
       </div>
     );
   }
 
+  // Time-based greeting
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
+
+  // Calculate overall degree progress
+  const overallProgress = degreeProgress.length > 0
+    ? Math.round(degreeProgress.reduce((sum, c) => sum + c.earned, 0) / Math.max(degreeProgress.reduce((sum, c) => sum + c.required, 0), 1) * 100)
+    : 0;
+
   return (
-    <div className="p-8">
-      {/* Welcome Banner */}
-      <div className="mb-8 relative overflow-hidden rounded-2xl p-8 border border-primary/10" style={{ background: "linear-gradient(135deg, hsl(262 83% 68% / 0.10), hsl(240 15% 11% / 0.95) 60%, hsl(174 76% 46% / 0.06))" }}>
-        <div className="absolute top-0 right-0 w-64 h-64 rounded-full blur-3xl -translate-y-1/2 translate-x-1/4" style={{ background: "hsl(262 83% 68% / 0.08)" }} />
-        <div className="absolute bottom-0 left-40 w-40 h-40 rounded-full blur-2xl translate-y-1/3" style={{ background: "hsl(174 76% 46% / 0.06)" }} />
-        <div className="relative">
-          <h1 className="text-3xl font-display font-bold text-foreground mb-2">
-            Welcome back, <span className="gradient-text">{loggedInUserName}</span>! 👋
-          </h1>
-          <p className="text-muted-foreground">
-            Here's an overview of your academic progress
-          </p>
-          {studentId && localStorage.getItem("user_type") === 'advisor' && (
-            <p className="text-sm mt-3 inline-flex items-center gap-2 bg-primary/10 text-primary/90 rounded-lg px-3 py-1.5 border border-primary/15">
-              <span className="w-2 h-2 rounded-full bg-primary animate-pulse-slow" />
-              Viewing: {studentName} (ID: {studentId})
+    <div className="space-y-6">
+      {/* ═══ Welcome Banner — Hero Style ═══ */}
+      <div className="relative overflow-hidden rounded-3xl border border-white/[0.06] p-8 md:p-10">
+        {/* Multi-layer gradient background */}
+        <div className="absolute inset-0 bg-gradient-to-br from-cyan-500/[0.08] via-blue-600/[0.04] to-violet-600/[0.08]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_80%_20%,rgba(6,182,212,0.1),transparent)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_80%_at_20%_80%,rgba(139,92,246,0.08),transparent)]" />
+
+        {/* Animated orbs */}
+        <div className="absolute top-0 right-0 w-80 h-80 morph-blob bg-cyan-500/[0.07] blur-[140px] -translate-y-1/3 translate-x-1/4" />
+        <div className="absolute bottom-0 left-1/4 w-56 h-56 morph-blob bg-violet-500/[0.06] blur-[120px] translate-y-1/3" style={{ animationDelay: '-5s' }} />
+
+        {/* Grid lines */}
+        <div className="absolute inset-0 opacity-[0.03]" style={{
+          backgroundImage: 'linear-gradient(rgba(6,182,212,0.5) 1px, transparent 1px), linear-gradient(90deg, rgba(6,182,212,0.5) 1px, transparent 1px)',
+          backgroundSize: '40px 40px',
+          maskImage: 'radial-gradient(ellipse 80% 80% at 50% 50%, black 30%, transparent)',
+          WebkitMaskImage: 'radial-gradient(ellipse 80% 80% at 50% 50%, black 30%, transparent)',
+        }} />
+
+        <div className="relative z-10 flex items-center justify-between">
+          <div>
+            <div className="flex items-center gap-2 text-cyan-400 mb-3">
+              <Sparkles className="w-4 h-4 animate-pulse" />
+              <span className="text-[10px] font-medium uppercase tracking-[0.25em]">
+                {greeting}
+              </span>
+            </div>
+            <h1 className="text-3xl md:text-4xl font-bold font-display text-slate-100 mb-2 leading-tight">
+              Welcome back, <span className="gradient-text">{loggedInUserName}</span>
+            </h1>
+            <p className="text-sm text-slate-400 max-w-md leading-relaxed">
+              You have{' '}
+              <span className="text-cyan-400 font-semibold">{stats.in_progress} courses</span> in
+              progress this semester. Your overall progress is{' '}
+              <span className="text-emerald-400 font-semibold">
+                {overallProgress >= 70 ? 'on track' : overallProgress >= 40 ? 'in progress' : 'getting started'}
+              </span>.
             </p>
+
+            {/* Activity badges */}
+            <div className="mt-5 flex items-center gap-4 flex-wrap">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/[0.08] border border-emerald-500/[0.12]">
+                <Flame className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="text-[11px] font-medium text-emerald-400">{stats.completed} courses done</span>
+              </div>
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-cyan-500/[0.08] border border-cyan-500/[0.12]">
+                <Zap className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="text-[11px] font-medium text-cyan-400">{stats.credits_earned} credits earned</span>
+              </div>
+            </div>
+
+            {studentId && localStorage.getItem("user_type") === 'advisor' && (
+              <p className="text-sm mt-4 inline-flex items-center gap-2 bg-cyan-500/10 text-cyan-400/90 rounded-xl px-3 py-1.5 border border-cyan-500/15">
+                <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+                Viewing: {studentName} (ID: {studentId})
+              </p>
+            )}
+          </div>
+
+          {/* Overall Progress Ring */}
+          {overallProgress > 0 && (
+            <div className="hidden lg:block">
+              <ProgressRing
+                progress={overallProgress}
+                size={110}
+                strokeWidth={7}
+                gradientFrom="#22d3ee"
+                gradientTo="#8b5cf6"
+                label="Overall"
+                detail={`${overallProgress}%`}
+              />
+            </div>
           )}
         </div>
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {statsCards.map((stat, index) => (
           <div
             key={index}
-            className={`rounded-xl p-6 transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5 cursor-default ${stat.cardClass}`}
+            className={`rounded-2xl p-6 transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5 cursor-default ${stat.cardClass} backdrop-blur-sm`}
             style={{ animationDelay: `${index * 80}ms` }}
           >
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground/80 mb-1">{stat.label}</p>
-                <p className="text-4xl font-display font-bold text-foreground leading-none mb-1">{stat.value}</p>
-                <p className="text-xs text-muted-foreground">{stat.sub}</p>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-slate-500 mb-1">{stat.label}</p>
+                <p className="text-4xl font-display font-bold text-slate-100 leading-none mb-1">{stat.value}</p>
+                <p className="text-xs text-slate-500">{stat.sub}</p>
               </div>
               <div className={`p-3 rounded-xl ${stat.bgColor} ${stat.iconGlow}`}>
                 <stat.icon className={`w-6 h-6 ${stat.color}`} />
@@ -298,47 +384,48 @@ setStudentId(currentStudentId);
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Current Semester */}
-        <Card className="lg:col-span-2 glass-card border-border/50">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-lg font-display">Current Semester Courses</CardTitle>
-              <span className="text-sm text-muted-foreground">{currentTerm}</span>
+        <div className="lg:col-span-2 bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl overflow-hidden">
+          <div className="px-6 pt-6 pb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-1 h-4 rounded-full bg-gradient-to-b from-cyan-400 to-blue-500" />
+              <h3 className="text-sm font-semibold font-display text-slate-100">Current Semester Courses</h3>
             </div>
-          </CardHeader>
-          <CardContent>
+            <span className="text-xs text-slate-500 bg-white/[0.03] px-3 py-1 rounded-lg">{currentTerm}</span>
+          </div>
+          <div className="px-6 pb-6">
             {inProgressCourses.length === 0 ? (
-              <div className="text-center py-10 text-muted-foreground">
-                <Clock className="h-10 w-10 mx-auto mb-3 opacity-40" />
-                <p className="font-medium">No courses in progress</p>
-                <p className="text-sm mt-1">Upload your transcript to see your current courses</p>
+              <div className="text-center py-10">
+                <Clock className="h-10 w-10 mx-auto mb-3 text-slate-600" />
+                <p className="font-medium text-slate-400">No courses in progress</p>
+                <p className="text-sm mt-1 text-slate-600">Upload your transcript to see your current courses</p>
               </div>
             ) : (
               <>
-                <div className="space-y-3">
+                <div className="space-y-2">
                   {inProgressCourses.map((course, index) => (
                     <div 
                       key={index}
-                      className="flex items-center justify-between p-4 rounded-xl bg-secondary/50 hover:bg-secondary/80 transition-colors"
+                      className="flex items-center justify-between p-4 rounded-xl bg-white/[0.02] border border-white/[0.04] hover:border-cyan-500/[0.15] hover:bg-white/[0.03] transition-all duration-300"
                     >
                       <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-lg bg-primary/20 flex items-center justify-center">
-                          <BookOpen className="w-5 h-5 text-primary" />
+                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400/15 to-blue-500/15 flex items-center justify-center">
+                          <BookOpen className="w-4 h-4 text-cyan-400" />
                         </div>
                         <div>
-                          <p className="font-semibold text-foreground">{course.course_code}</p>
-                          <p className="text-sm text-muted-foreground">{course.course_title}</p>
+                          <p className="font-semibold text-sm text-slate-200">{course.course_code}</p>
+                          <p className="text-xs text-slate-500">{course.course_title}</p>
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="text-sm text-status-in-progress font-medium">In Progress</p>
-                        <p className="text-xs text-muted-foreground">{course.term}</p>
+                        <p className="text-xs text-amber-400 font-medium bg-amber-500/10 px-2 py-0.5 rounded-full">In Progress</p>
+                        <p className="text-[10px] text-slate-600 mt-1">{course.term}</p>
                       </div>
                     </div>
                   ))}
                 </div>
                 <Button 
                   variant="ghost" 
-                  className="w-full mt-4 text-primary"
+                  className="w-full mt-4 text-cyan-400 hover:text-cyan-300 hover:bg-cyan-500/[0.06]"
                   onClick={() => navigate("/dashboard/transcript")}
                 >
                   View All Courses
@@ -346,56 +433,62 @@ setStudentId(currentStudentId);
                 </Button>
               </>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
         {/* Quick Actions */}
-        <Card className="glass-card border-border/50">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-lg font-display">Quick Actions</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
+        <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl overflow-hidden">
+          <div className="px-6 pt-6 pb-3">
+            <div className="flex items-center gap-2">
+              <div className="w-1 h-4 rounded-full bg-gradient-to-b from-violet-400 to-purple-500" />
+              <h3 className="text-sm font-semibold font-display text-slate-100">Quick Actions</h3>
+            </div>
+          </div>
+          <div className="px-6 pb-6">
+            <div className="space-y-2">
               {quickActions.map((action, index) => (
                 <button
                   key={index}
                   onClick={() => navigate(action.path)}
-                  className="w-full flex items-center gap-4 p-4 rounded-xl bg-secondary/50 hover:bg-secondary/80 transition-all hover:scale-[1.02]"
+                  className="w-full flex items-center gap-4 p-4 rounded-xl bg-white/[0.02] border border-white/[0.04] hover:border-cyan-500/[0.15] hover:bg-white/[0.03] transition-all duration-300 group"
                 >
-                  <div className={`p-3 rounded-lg ${action.color}`}>
-                    <action.icon className="w-5 h-5" />
+                  <div className={`p-2.5 rounded-xl ${action.color}`}>
+                    <action.icon className="w-4 h-4" />
                   </div>
-                  <span className="font-medium text-foreground">{action.label}</span>
-                  <ArrowRight className="w-4 h-4 ml-auto text-muted-foreground" />
+                  <span className="text-sm font-medium text-slate-300 group-hover:text-slate-100 transition-colors">{action.label}</span>
+                  <ArrowRight className="w-4 h-4 ml-auto text-slate-600 group-hover:text-cyan-400 group-hover:translate-x-0.5 transition-all" />
                 </button>
               ))}
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
 
       {/* Progress Overview */}
-      <Card className="mt-6 glass-card border-border/50">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg font-display">Degree Progress</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl overflow-hidden">
+        <div className="px-6 pt-6 pb-3">
+          <div className="flex items-center gap-2">
+            <div className="w-1 h-4 rounded-full bg-gradient-to-b from-emerald-400 to-teal-500" />
+            <h3 className="text-sm font-semibold font-display text-slate-100">Degree Progress</h3>
+          </div>
+        </div>
+        <div className="px-6 pb-6">
           <div className="space-y-4">
             {degreeProgress.length > 0 ? (
               degreeProgress.map((cat, index) => (
                 <div key={cat.title}>
                   <div className="flex justify-between text-sm mb-2">
-                    <span className="text-muted-foreground">{cat.title}</span>
-                    <span className="text-foreground font-medium">
-                      {cat.earned} / {cat.required} cr &nbsp;·&nbsp; {cat.progress}%
+                    <span className="text-slate-400">{cat.title}</span>
+                    <span className="text-slate-300 font-medium text-xs">
+                      {cat.earned} / {cat.required} cr · {cat.progress}%
                     </span>
                   </div>
-                  <div className="h-2 bg-secondary rounded-full overflow-hidden">
+                  <div className="h-1.5 bg-slate-800/60 rounded-full overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all ${
-                        index === 0 ? "bg-year-1" :
-                        index === 1 ? "bg-year-4" :
-                        index === 2 ? "bg-year-2" : "bg-year-3"
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        index === 0 ? "bg-gradient-to-r from-cyan-500 to-blue-500" :
+                        index === 1 ? "bg-gradient-to-r from-violet-500 to-purple-500" :
+                        index === 2 ? "bg-gradient-to-r from-emerald-500 to-teal-500" : "bg-gradient-to-r from-amber-500 to-orange-500"
                       }`}
                       style={{ width: `${cat.progress}%` }}
                     />
@@ -403,13 +496,13 @@ setStudentId(currentStudentId);
                 </div>
               ))
             ) : (
-              <p className="text-sm text-muted-foreground text-center py-4">
+              <p className="text-sm text-slate-600 text-center py-4">
                 Upload your transcript to see degree progress.
               </p>
             )}
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </div>
   );
 };

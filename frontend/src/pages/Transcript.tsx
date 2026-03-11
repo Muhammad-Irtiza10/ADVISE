@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from "react";
 import { Upload, FileText, Search, Filter, ArrowRight, CheckCircle2, Clock, Circle, Users, UserCheck, X, LogOut } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -494,318 +493,304 @@ const Transcript = () => {
   };
 
   return (
-    <div className="p-8">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-display font-bold text-foreground mb-2">Academic Transcript</h1>
-        <p className="text-muted-foreground">Upload and view your course records</p>
+      <div>
+        <h1 className="text-2xl font-bold font-display text-slate-100 mb-1">Academic Transcript</h1>
+        <p className="text-sm text-slate-500">Upload and view your course records</p>
       </div>
 
       {/* Error Message */}
       {error && (
-        <Card className="glass-card border-red-500/50 bg-red-500/10 mb-6">
-          <CardContent className="p-4">
-            <p className="text-red-500 text-sm">{error}</p>
-          </CardContent>
-        </Card>
+        <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4">
+          <p className="text-red-400 text-sm">{error}</p>
+        </div>
       )}
 
       {/* Success Message */}
       {successMessage && (
-        <Card className="glass-card border-green-500/50 bg-green-500/10 mb-6">
-          <CardContent className="p-4">
-            <p className="text-green-500 text-sm">{successMessage}</p>
-          </CardContent>
-        </Card>
+        <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4">
+          <p className="text-emerald-400 text-sm">{successMessage}</p>
+        </div>
       )}
 
       {/* Advisor: Find Student by Account (only when no active session) */}
       {userType === 'advisor' && !currentStudentId && (
-        <Card className="glass-card border-primary/30 bg-primary/5 mb-6">
-          <CardContent className="p-6">
-            <div className="flex items-center gap-2 mb-3">
-              <Users className="w-5 h-5 text-primary" />
-              <h3 className="text-lg font-display font-semibold text-foreground">Find Student by Account</h3>
-            </div>
-            <p className="text-sm text-muted-foreground mb-4">
-              Search for a student who already has an account to load their transcript and data for this session. 
-              Their data will <strong>not</strong> be modified or deleted.
-            </p>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground z-10" />
-              <Input
-                placeholder="Search by student name or ID..."
-                value={studentQuery}
-                onChange={(e) => {
-                  setStudentQuery(e.target.value);
-                  searchStudents(e.target.value);
-                }}
-                onFocus={() => studentResults.length > 0 && setShowResults(true)}
-                className="pl-10 bg-secondary/50 border-border"
-              />
-              {studentSearchLoading && (
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">Searching...</span>
-              )}
-              {/* Search Results Dropdown */}
-              {showResults && studentResults.length > 0 && (
-                <div className="absolute z-50 w-full mt-1 bg-background border border-border rounded-lg shadow-lg max-h-64 overflow-y-auto">
-                  {studentResults.map((student) => (
-                    <button
-                      key={student.id}
-                      className="w-full flex items-center justify-between px-4 py-3 hover:bg-secondary/50 transition-colors text-left border-b border-border/50 last:border-0"
-                      onClick={() => handleLoadStudent(student)}
-                    >
-                      <div>
-                        <span className="font-medium text-foreground">{student.first_name} {student.last_name}</span>
-                        <span className="ml-2 text-xs text-muted-foreground">({student.student_id})</span>
-                        {student.program && (
-                          <span className="ml-2 text-xs text-muted-foreground">• {student.program}</span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {student.has_transcript ? (
-                          <span className="text-xs px-2 py-0.5 rounded-full bg-green-500/10 text-green-500 border border-green-500/20">
-                            Has Transcript
-                          </span>
-                        ) : (
-                          <span className="text-xs px-2 py-0.5 rounded-full bg-yellow-500/10 text-yellow-500 border border-yellow-500/20">
-                            No Transcript
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-              {showResults && studentResults.length === 0 && studentQuery.length >= 2 && !studentSearchLoading && (
-                <div className="absolute z-50 w-full mt-1 bg-background border border-border rounded-lg shadow-lg px-4 py-3 text-sm text-muted-foreground">
-                  No students found matching "{studentQuery}"
-                </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+        <div className="bg-slate-900/30 backdrop-blur-sm border border-cyan-500/20 rounded-2xl p-6">
+          <div className="flex items-center gap-2 mb-3">
+            <Users className="w-5 h-5 text-cyan-400" />
+            <h3 className="text-base font-display font-semibold text-slate-100">Find Student by Account</h3>
+          </div>
+          <p className="text-sm text-slate-500 mb-4">
+            Search for a student who already has an account to load their transcript and data for this session. 
+            Their data will <strong className="text-slate-400">not</strong> be modified or deleted.
+          </p>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-600 z-10" />
+            <Input
+              placeholder="Search by student name or ID..."
+              value={studentQuery}
+              onChange={(e) => {
+                setStudentQuery(e.target.value);
+                searchStudents(e.target.value);
+              }}
+              onFocus={() => studentResults.length > 0 && setShowResults(true)}
+              className="pl-10 bg-slate-800/40 border-white/[0.06] text-slate-200 placeholder:text-slate-600 focus:border-cyan-500/30"
+            />
+            {studentSearchLoading && (
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">Searching...</span>
+            )}
+            {/* Search Results Dropdown */}
+            {showResults && studentResults.length > 0 && (
+              <div className="absolute z-50 w-full mt-1 bg-slate-900/95 backdrop-blur-sm border border-white/[0.08] rounded-xl shadow-[0_0_40px_rgba(0,0,0,0.5)] max-h-64 overflow-y-auto">
+                {studentResults.map((student) => (
+                  <button
+                    key={student.id}
+                    className="w-full flex items-center justify-between px-4 py-3 hover:bg-white/[0.04] transition-colors text-left border-b border-white/[0.04] last:border-0"
+                    onClick={() => handleLoadStudent(student)}
+                  >
+                    <div>
+                      <span className="font-medium text-slate-200">{student.first_name} {student.last_name}</span>
+                      <span className="ml-2 text-xs text-slate-500">({student.student_id})</span>
+                      {student.program && (
+                        <span className="ml-2 text-xs text-slate-600">• {student.program}</span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {student.has_transcript ? (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/10">
+                          Has Transcript
+                        </span>
+                      ) : (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/10">
+                          No Transcript
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+            {showResults && studentResults.length === 0 && studentQuery.length >= 2 && !studentSearchLoading && (
+              <div className="absolute z-50 w-full mt-1 bg-slate-900/95 backdrop-blur-sm border border-white/[0.08] rounded-xl shadow-lg px-4 py-3 text-sm text-slate-500">
+                No students found matching "{studentQuery}"
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       {/* Advisor: Active Session Banner */}
       {userType === 'advisor' && currentStudentId && (
-        <Card className={cn(
-          "glass-card mb-6",
-          sessionType === 'loaded' ? "border-blue-500/40 bg-blue-500/5" : "border-orange-500/40 bg-orange-500/5"
+        <div className={cn(
+          "bg-slate-900/30 backdrop-blur-sm rounded-2xl border p-4",
+          sessionType === 'loaded' ? "border-blue-500/20" : "border-amber-500/20"
         )}>
-          <CardContent className="p-4">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <UserCheck className={cn("w-5 h-5", sessionType === 'loaded' ? "text-blue-400" : "text-orange-400")} />
-                <div>
-                  <p className="font-semibold text-foreground">
-                    {sessionType === 'loaded' ? "Viewing Student Account" : "Uploaded Transcript Session"}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    {currentStudentName ? `${currentStudentName} • ` : ""}{currentStudentId}
-                    {sessionType === 'loaded'
-                      ? " — loaded from student's account (data is safe)"
-                      : " — uploaded by advisor"}
-                  </p>
-                </div>
-              </div>
-              <div className="flex gap-2">
-                {sessionType === 'loaded' ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-2 border-blue-500/50 text-blue-400 hover:bg-blue-500/10"
-                    onClick={handleEndSession}
-                  >
-                    <LogOut className="w-4 h-4" />
-                    End Session
-                  </Button>
-                ) : (
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    className="gap-2"
-                    onClick={handleReset}
-                    disabled={loading}
-                  >
-                    <X className="w-4 h-4" />
-                    Reset & Delete
-                  </Button>
-                )}
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <UserCheck className={cn("w-5 h-5", sessionType === 'loaded' ? "text-blue-400" : "text-amber-400")} />
+              <div>
+                <p className="font-semibold text-sm text-slate-200">
+                  {sessionType === 'loaded' ? "Viewing Student Account" : "Uploaded Transcript Session"}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {currentStudentName ? `${currentStudentName} • ` : ""}{currentStudentId}
+                  {sessionType === 'loaded'
+                    ? " — loaded from student's account (data is safe)"
+                    : " — uploaded by advisor"}
+                </p>
               </div>
             </div>
-          </CardContent>
-        </Card>
+            <div className="flex gap-2">
+              {sessionType === 'loaded' ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-2 border-blue-500/30 text-blue-400 hover:bg-blue-500/10"
+                  onClick={handleEndSession}
+                >
+                  <LogOut className="w-4 h-4" />
+                  End Session
+                </Button>
+              ) : (
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="gap-2"
+                  onClick={handleReset}
+                  disabled={loading}
+                >
+                  <X className="w-4 h-4" />
+                  Reset & Delete
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Upload Section */}
-      <Card className="glass-card border-border/50 mb-6">
-        <CardContent className="p-6">
-          <div className="flex flex-col md:flex-row items-center gap-6">
-            <div className="flex-1">
-              <h3 className="text-lg font-display font-semibold text-foreground mb-2">Upload Transcript</h3>
-              <p className="text-sm text-muted-foreground mb-4">
-                {userType === 'advisor'
-                  ? "Upload a student's transcript CSV for students without an account, or to refresh an existing account's transcript."
-                  : "Upload your official transcript CSV to automatically extract and update your course records"}
-              </p>
-              <div className="flex items-center gap-3">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".csv"
-                  onChange={handleFileUpload}
-                  className="hidden"
-                />
-                <Button 
-                  variant="gradient" 
-                  className="gap-2"
-                  onClick={handleUploadClick}
-                  disabled={uploading}
-                >
-                  <Upload className="w-4 h-4" />
-                  {uploading ? "Uploading..." : "Upload CSV"}
-                </Button>
-                <span className="text-xs text-muted-foreground">Supported formats: CSV</span>
-              </div>
-            </div>
-            <div 
-              className="w-full md:w-64 h-32 border-2 border-dashed border-border rounded-xl flex flex-col items-center justify-center gap-2 bg-secondary/30 cursor-pointer hover:bg-secondary/50 transition-colors"
-              onDragOver={handleDragOver}
-              onDrop={handleDrop}
-              onClick={handleUploadClick}
-            >
-              <FileText className="w-8 h-8 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">Drag & drop file here</p>
+      <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl p-6">
+        <div className="flex flex-col md:flex-row items-center gap-6">
+          <div className="flex-1">
+            <h3 className="text-base font-display font-semibold text-slate-100 mb-2">Upload Transcript</h3>
+            <p className="text-sm text-slate-500 mb-4">
+              {userType === 'advisor'
+                ? "Upload a student's transcript CSV for students without an account, or to refresh an existing account's transcript."
+                : "Upload your official transcript CSV to automatically extract and update your course records"}
+            </p>
+            <div className="flex items-center gap-3">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv"
+                onChange={handleFileUpload}
+                className="hidden"
+              />
+              <button 
+                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white text-sm font-medium flex items-center gap-2 hover:shadow-[0_0_25px_rgba(6,182,212,0.25)] transition-all"
+                onClick={handleUploadClick}
+                disabled={uploading}
+              >
+                <Upload className="w-4 h-4" />
+                {uploading ? "Uploading..." : "Upload CSV"}
+              </button>
+              <span className="text-xs text-slate-600">Supported formats: CSV</span>
             </div>
           </div>
-        </CardContent>
-      </Card>
+          <div 
+            className="w-full md:w-64 h-32 border-2 border-dashed border-white/[0.06] rounded-xl flex flex-col items-center justify-center gap-2 bg-white/[0.02] cursor-pointer hover:bg-white/[0.04] hover:border-cyan-500/20 transition-all"
+            onDragOver={handleDragOver}
+            onDrop={handleDrop}
+            onClick={handleUploadClick}
+          >
+            <FileText className="w-8 h-8 text-slate-600" />
+            <p className="text-sm text-slate-600">Drag & drop file here</p>
+          </div>
+        </div>
+      </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <Card className="glass-card border-border/50">
-          <CardContent className="p-4 text-center">
-            <p className="text-2xl font-display font-bold text-status-completed">{stats.completed}</p>
-            <p className="text-sm text-muted-foreground">Completed</p>
-          </CardContent>
-        </Card>
-        <Card className="glass-card border-border/50">
-          <CardContent className="p-4 text-center">
-            <p className="text-2xl font-display font-bold text-status-in-progress">{stats.in_progress}</p>
-            <p className="text-sm text-muted-foreground">In Progress</p>
-          </CardContent>
-        </Card>
-        <Card className="glass-card border-border/50">
-          <CardContent className="p-4 text-center">
-            <p className="text-2xl font-display font-bold text-status-pending">{stats.pending}</p>
-            <p className="text-sm text-muted-foreground">Pending</p>
-          </CardContent>
-        </Card>
-        <Card className="glass-card border-border/50">
-          <CardContent className="p-4 text-center">
-            <p className="text-2xl font-display font-bold text-primary">{stats.credits_earned}</p>
-            <p className="text-sm text-muted-foreground">Credits Earned</p>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl p-4 text-center">
+          <p className="text-2xl font-display font-bold text-emerald-400">{stats.completed}</p>
+          <p className="text-xs text-slate-500">Completed</p>
+        </div>
+        <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl p-4 text-center">
+          <p className="text-2xl font-display font-bold text-amber-400">{stats.in_progress}</p>
+          <p className="text-xs text-slate-500">In Progress</p>
+        </div>
+        <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl p-4 text-center">
+          <p className="text-2xl font-display font-bold text-slate-400">{stats.pending}</p>
+          <p className="text-xs text-slate-500">Pending</p>
+        </div>
+        <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl p-4 text-center">
+          <p className="text-2xl font-display font-bold text-cyan-400">{stats.credits_earned}</p>
+          <p className="text-xs text-slate-500">Credits Earned</p>
+        </div>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col md:flex-row gap-4 mb-6">
+      <div className="flex flex-col md:flex-row gap-4">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-600" />
           <Input
             placeholder="Search courses..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-10 bg-secondary/50 border-border"
+            className="pl-10 bg-slate-800/40 border-white/[0.06] text-slate-200 placeholder:text-slate-600 focus:border-cyan-500/30"
           />
         </div>
         <div className="flex gap-2">
           {["All", "Completed", "In Progress", "Pending"].map((status) => (
-            <Button
+            <button
               key={status}
-              variant={filterStatus === (status === "All" ? null : status) || (status === "All" && !filterStatus) ? "default" : "outline"}
-              size="sm"
               onClick={() => setFilterStatus(status === "All" ? null : status)}
-              className="gap-1"
+              className={cn(
+                "px-3 py-1.5 rounded-lg text-xs font-medium transition-all",
+                filterStatus === (status === "All" ? null : status) || (status === "All" && !filterStatus)
+                  ? "bg-cyan-500/15 text-cyan-400 border border-cyan-500/20"
+                  : "bg-white/[0.02] text-slate-500 border border-white/[0.04] hover:border-white/[0.08] hover:text-slate-400"
+              )}
             >
               {status}
-            </Button>
+            </button>
           ))}
         </div>
       </div>
 
       {/* Loading State */}
       {loading && (
-        <Card className="glass-card border-border/50">
-          <CardContent className="p-12 text-center">
-            <p className="text-muted-foreground">Loading transcript...</p>
-          </CardContent>
-        </Card>
+        <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl p-12 text-center">
+          <p className="text-slate-500">Loading transcript...</p>
+        </div>
       )}
 
       {/* No Transcript State */}
       {!loading && !transcript && (
-        <Card className="glass-card border-border/50">
-          <CardContent className="p-12 text-center">
-            <FileText className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
-            <h3 className="text-lg font-display font-semibold text-foreground mb-2">
-              No Transcript Uploaded
-            </h3>
-            <p className="text-sm text-muted-foreground mb-4">
-              Upload your transcript CSV to view your course records and statistics
-            </p>
-            <Button variant="gradient" onClick={handleUploadClick} className="gap-2">
-              <Upload className="w-4 h-4" />
-              Upload Transcript
-            </Button>
-          </CardContent>
-        </Card>
+        <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl p-12 text-center">
+          <FileText className="w-16 h-16 text-slate-700 mx-auto mb-4" />
+          <h3 className="text-base font-display font-semibold text-slate-300 mb-2">
+            No Transcript Uploaded
+          </h3>
+          <p className="text-sm text-slate-600 mb-4">
+            Upload your transcript CSV to view your course records and statistics
+          </p>
+          <button 
+            onClick={handleUploadClick} 
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white text-sm font-medium flex items-center gap-2 mx-auto hover:shadow-[0_0_25px_rgba(6,182,212,0.25)] transition-all"
+          >
+            <Upload className="w-4 h-4" />
+            Upload Transcript
+          </button>
+        </div>
       )}
 
       {/* Courses Table */}
       {!loading && transcript && (
-        <Card className="glass-card border-border/50">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-lg font-display">Course Records</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="rounded-lg border border-border overflow-hidden">
+        <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl overflow-hidden">
+          <div className="px-6 pt-6 pb-3">
+            <div className="flex items-center gap-2">
+              <div className="w-1 h-4 rounded-full bg-gradient-to-b from-cyan-400 to-blue-500" />
+              <h3 className="text-sm font-semibold font-display text-slate-100">Course Records</h3>
+            </div>
+          </div>
+          <div className="px-6 pb-6">
+            <div className="rounded-xl border border-white/[0.04] overflow-hidden">
               <Table>
                 <TableHeader>
-                  <TableRow className="bg-secondary/50 hover:bg-secondary/50">
-                    <TableHead className="text-foreground font-semibold">Course</TableHead>
-                    <TableHead className="text-foreground font-semibold">Title</TableHead>
-                    <TableHead className="text-foreground font-semibold text-center">Credits</TableHead>
-                    <TableHead className="text-foreground font-semibold">Year</TableHead>
-                    <TableHead className="text-foreground font-semibold">Semester</TableHead>
-                    <TableHead className="text-foreground font-semibold text-center">Status</TableHead>
-                    <TableHead className="text-foreground font-semibold text-center">Grade</TableHead>
+                  <TableRow className="bg-white/[0.02] hover:bg-white/[0.02] border-white/[0.04]">
+                    <TableHead className="text-slate-400 font-semibold text-xs uppercase tracking-wider">Course</TableHead>
+                    <TableHead className="text-slate-400 font-semibold text-xs uppercase tracking-wider">Title</TableHead>
+                    <TableHead className="text-slate-400 font-semibold text-xs uppercase tracking-wider text-center">Credits</TableHead>
+                    <TableHead className="text-slate-400 font-semibold text-xs uppercase tracking-wider">Year</TableHead>
+                    <TableHead className="text-slate-400 font-semibold text-xs uppercase tracking-wider">Semester</TableHead>
+                    <TableHead className="text-slate-400 font-semibold text-xs uppercase tracking-wider text-center">Status</TableHead>
+                    <TableHead className="text-slate-400 font-semibold text-xs uppercase tracking-wider text-center">Grade</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredCourses.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                      <TableCell colSpan={7} className="text-center py-8 text-slate-600">
                         No courses found
                       </TableCell>
                     </TableRow>
                   ) : (
                     filteredCourses.map((course) => (
-                      <TableRow key={course.id} className="hover:bg-secondary/30">
-                        <TableCell className="font-medium text-foreground">{course.course_code}</TableCell>
-                        <TableCell className="text-muted-foreground">{course.course_title}</TableCell>
-                        <TableCell className="text-center text-foreground">{course.credits || "—"}</TableCell>
-                        <TableCell className="text-muted-foreground">{parseYear(course.term)}</TableCell>
-                        <TableCell className="text-muted-foreground">{parseSemester(course.term)}</TableCell>
+                      <TableRow key={course.id} className="hover:bg-white/[0.02] border-white/[0.03]">
+                        <TableCell className="font-medium text-slate-200 text-sm">{course.course_code}</TableCell>
+                        <TableCell className="text-slate-400 text-sm">{course.course_title}</TableCell>
+                        <TableCell className="text-center text-slate-300 text-sm">{course.credits || "—"}</TableCell>
+                        <TableCell className="text-slate-500 text-sm">{parseYear(course.term)}</TableCell>
+                        <TableCell className="text-slate-500 text-sm">{parseSemester(course.term)}</TableCell>
                         <TableCell className="text-center">
-                          <span className={cn("inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium", getStatusClass(course.status))}>
+                          <span className={cn("inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium", getStatusClass(course.status))}>
                             {getStatusIcon(course.status)}
                             {getStatusLabel(course.status)}
                           </span>
                         </TableCell>
-                        <TableCell className="text-center text-foreground font-medium">
+                        <TableCell className="text-center text-slate-200 font-medium text-sm">
                           {course.grade || "—"}
                         </TableCell>
                       </TableRow>
@@ -814,34 +799,31 @@ const Transcript = () => {
                 </TableBody>
               </Table>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
 
       {/* Jump to Flow Diagram */}
       {transcript && (
-        <Card className="mt-6 glass-card border-primary/30 bg-primary/5">
-          <CardContent className="p-6">
-            <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-              <div>
-                <h3 className="text-lg font-display font-semibold text-foreground mb-1">
-                  View Course Flow Diagram
-                </h3>
-                <p className="text-sm text-muted-foreground">
-                  See your courses visualized by year with prerequisites and progress status
-                </p>
-              </div>
-              <Button 
-                variant="gradient" 
-                onClick={() => navigate("/dashboard/course-flow")}
-                className="gap-2"
-              >
-                View Flow Diagram
-                <ArrowRight className="w-4 h-4" />
-              </Button>
+        <div className="bg-slate-900/30 backdrop-blur-sm border border-cyan-500/15 rounded-2xl p-6">
+          <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+            <div>
+              <h3 className="text-base font-display font-semibold text-slate-100 mb-1">
+                View Course Flow Diagram
+              </h3>
+              <p className="text-sm text-slate-500">
+                See your courses visualized by year with prerequisites and progress status
+              </p>
             </div>
-          </CardContent>
-        </Card>
+            <button 
+              onClick={() => navigate("/dashboard/course-flow")}
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white text-sm font-medium flex items-center gap-2 hover:shadow-[0_0_25px_rgba(6,182,212,0.25)] transition-all shrink-0"
+            >
+              View Flow Diagram
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

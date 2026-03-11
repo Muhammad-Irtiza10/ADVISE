@@ -151,168 +151,155 @@ const TutorServices = () => {
   ] : stats;
 
   return (
-    <div className="p-8">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-display font-bold text-foreground mb-2">Tutor Services</h1>
-        <p className="text-muted-foreground">Get personalized academic support from qualified tutors</p>
+      <div>
+        <h1 className="text-2xl font-bold font-display text-slate-100 mb-1">Tutor Services</h1>
+        <p className="text-sm text-slate-500">Get personalized academic support from qualified tutors</p>
       </div>
 
       {/* Hero Banner */}
-      <Card className="glass-card border-primary/30 bg-gradient-to-r from-primary/20 via-primary/10 to-transparent mb-8 overflow-hidden">
-        <CardContent className="p-8 relative">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-primary/10 rounded-full blur-3xl" />
-          <div className="relative z-10">
-            <div className="flex flex-col md:flex-row items-center gap-8">
-              <div className="flex-1">
-                <h2 className="text-3xl font-display font-bold text-foreground mb-4">
-                  Boost Your Academic Performance
-                </h2>
-                <p className="text-lg text-muted-foreground mb-6 max-w-xl">
-                  Connect with expert tutors who can help you master challenging concepts, 
-                  prepare for exams, and achieve your academic goals.
-                </p>
-                <div className="flex flex-wrap gap-4">
-                  <Button 
-                    variant="gradient" 
-                    size="lg"
-                    onClick={handleBookSession}
-                    className="gap-2"
-                  >
-                    Book a Session
-                    <ArrowRight className="w-5 h-5" />
-                  </Button>
-                  <Button variant="outline" size="lg" onClick={handleBookSession}>
-                    Browse Tutors
-                  </Button>
-                </div>
+      <div className="relative overflow-hidden rounded-2xl bg-slate-900/40 backdrop-blur-sm border border-white/[0.06] p-8">
+        <div className="absolute morph-blob w-[400px] h-[300px] -top-[20%] -right-[5%] bg-gradient-to-br from-cyan-500/[0.06] via-blue-500/[0.04] to-transparent blur-[120px]" style={{ animationDelay: '0s' }} />
+        <div className="relative z-10">
+          <div className="flex flex-col md:flex-row items-center gap-8">
+            <div className="flex-1">
+              <h2 className="text-2xl font-bold font-display text-slate-100 mb-4">
+                Boost Your Academic Performance
+              </h2>
+              <p className="text-slate-400 mb-6 max-w-xl">
+                Connect with expert tutors who can help you master challenging concepts, 
+                prepare for exams, and achieve your academic goals.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <button 
+                  onClick={handleBookSession}
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white text-sm font-medium flex items-center gap-2 hover:shadow-[0_0_25px_rgba(6,182,212,0.25)] transition-all"
+                >
+                  Book a Session
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button 
+                  onClick={handleBookSession}
+                  className="px-5 py-2.5 rounded-xl border border-white/[0.08] text-slate-300 text-sm font-medium hover:bg-white/[0.04] transition-all"
+                >
+                  Browse Tutors
+                </button>
               </div>
-              <div className="hidden lg:block">
-                <div className="relative">
-                  <div className="w-48 h-48 rounded-2xl bg-gradient-to-br from-primary/30 to-primary/10 flex items-center justify-center border border-primary/20">
-                    <Users className="w-24 h-24 text-primary/60" />
-                  </div>
-                  <div className="absolute -top-4 -right-4 p-3 rounded-xl bg-status-completed/20 border border-status-completed/30">
-                    <CheckCircle2 className="w-6 h-6 text-status-completed" />
-                  </div>
+            </div>
+            <div className="hidden lg:block">
+              <div className="relative">
+                <div className="w-40 h-40 rounded-2xl bg-gradient-to-br from-cyan-400/15 to-blue-500/15 flex items-center justify-center border border-cyan-500/15">
+                  <Users className="w-20 h-20 text-cyan-400/40" />
+                </div>
+                <div className="absolute -top-3 -right-3 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/15">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400" />
                 </div>
               </div>
             </div>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {displayStats.map((stat, index) => (
-          <Card key={index} className="glass-card border-border/50 text-center">
-            <CardContent className="p-6">
-              <p className="text-3xl font-display font-bold gradient-text">{stat.value}</p>
-              <p className="text-sm text-muted-foreground mt-1">{stat.label}</p>
-            </CardContent>
-          </Card>
+          <div key={index} className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl p-5 text-center">
+            <p className="text-2xl font-display font-bold gradient-text">{stat.value}</p>
+            <p className="text-xs text-slate-500 mt-1">{stat.label}</p>
+          </div>
         ))}
       </div>
 
       {/* Features */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {features.map((feature, index) => (
-          <Card key={index} className="glass-card border-border/50 hover:border-primary/30 transition-colors">
-            <CardContent className="p-6">
-              <div className="p-3 rounded-xl bg-primary/10 w-fit mb-4">
-                <feature.icon className="w-6 h-6 text-primary" />
-              </div>
-              <h3 className="font-semibold text-foreground mb-2">{feature.title}</h3>
-              <p className="text-sm text-muted-foreground">{feature.description}</p>
-            </CardContent>
-          </Card>
+          <div key={index} className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl p-5 hover:border-cyan-500/15 transition-all duration-300">
+            <div className="p-2.5 rounded-xl bg-gradient-to-br from-cyan-400/10 to-blue-500/10 w-fit mb-3">
+              <feature.icon className="w-5 h-5 text-cyan-400" />
+            </div>
+            <h3 className="font-semibold text-sm text-slate-200 mb-1.5">{feature.title}</h3>
+            <p className="text-xs text-slate-500">{feature.description}</p>
+          </div>
         ))}
       </div>
 
       {/* Featured Tutors */}
-      <Card className="glass-card border-border/50 mb-8">
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-lg font-display flex items-center gap-2">
-              <Star className="w-5 h-5 text-year-2" />
-              Featured Tutors
-            </CardTitle>
-            <Button variant="ghost" size="sm" className="text-primary" onClick={handleBookSession}>
-              View All
-              <ArrowRight className="w-4 h-4 ml-1" />
-            </Button>
+      <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl overflow-hidden">
+        <div className="px-6 pt-6 pb-3 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-1 h-4 rounded-full bg-gradient-to-b from-amber-400 to-orange-500" />
+            <Star className="w-4 h-4 text-amber-400" />
+            <h3 className="text-sm font-semibold font-display text-slate-100">Featured Tutors</h3>
           </div>
-        </CardHeader>
-        <CardContent>
+          <button onClick={handleBookSession} className="text-xs text-cyan-400 hover:text-cyan-300 transition-colors flex items-center gap-1">
+            View All <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        <div className="px-6 pb-6">
           {isLoading ? (
             <div className="flex items-center justify-center py-12">
-              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              <Loader2 className="w-8 h-8 animate-spin text-cyan-400" />
             </div>
           ) : featuredTutors.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {featuredTutors.map((tutor) => (
                 <div 
                   key={tutor.id}
-                  className="flex items-start gap-4 p-4 rounded-xl bg-secondary/50 hover:bg-secondary/80 transition-all hover:scale-[1.02] cursor-pointer"
+                  className="flex items-start gap-4 p-4 rounded-xl bg-white/[0.02] border border-white/[0.04] hover:border-cyan-500/15 hover:bg-white/[0.03] transition-all duration-300 cursor-pointer"
                   onClick={handleBookSession}
                 >
-                  <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-primary/30 to-primary/10 flex items-center justify-center text-primary font-bold text-lg">
+                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-400/20 to-violet-500/20 flex items-center justify-center text-cyan-400 font-bold text-sm shrink-0">
                     {tutor.name.split(' ').map(n => n[0]).join('').toUpperCase()}
                   </div>
-                  <div className="flex-1">
+                  <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between">
                       <div>
-                        <h4 className="font-semibold text-foreground">{tutor.name}</h4>
-                        <p className="text-sm text-muted-foreground">{tutor.email}</p>
+                        <h4 className="font-semibold text-sm text-slate-200">{tutor.name}</h4>
+                        <p className="text-xs text-slate-500">{tutor.email}</p>
                       </div>
-                      <div className="flex items-center gap-1 text-year-2">
-                        <Star className="w-4 h-4 fill-current" />
-                        <span className="text-sm font-medium">{parseFloat(tutor.avg_rating).toFixed(1)}</span>
+                      <div className="flex items-center gap-1 text-amber-400">
+                        <Star className="w-3.5 h-3.5 fill-current" />
+                        <span className="text-xs font-medium">{parseFloat(tutor.avg_rating).toFixed(1)}</span>
                       </div>
                     </div>
-                    <p className="text-sm text-muted-foreground mt-2 line-clamp-2">{tutor.bio}</p>
-                    <div className="flex items-center gap-4 mt-3 text-xs text-muted-foreground">
-                      <span>{tutor.experience_years} years experience</span>
-                    </div>
+                    <p className="text-xs text-slate-500 mt-1.5 line-clamp-2">{tutor.bio}</p>
+                    <span className="text-[10px] text-slate-600 mt-1.5 block">{tutor.experience_years} years experience</span>
                   </div>
                 </div>
               ))}
             </div>
           ) : (
             <div className="text-center py-8">
-              <Users className="w-12 h-12 text-muted-foreground mx-auto mb-3" />
-              <p className="text-muted-foreground">
+              <Users className="w-12 h-12 text-slate-700 mx-auto mb-3" />
+              <p className="text-sm text-slate-500">
                 No featured tutors available. Visit the tutor app to see all tutors.
               </p>
-              <Button variant="outline" className="mt-4" onClick={handleBookSession}>
+              <button onClick={handleBookSession} className="mt-3 px-4 py-2 rounded-xl border border-white/[0.08] text-slate-300 text-sm hover:bg-white/[0.04] transition-all">
                 Go to Tutor App
-              </Button>
+              </button>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {/* CTA Section */}
-      <Card className="glass-card border-year-2/30 bg-gradient-to-r from-year-2/10 to-transparent">
-        <CardContent className="p-8 text-center">
-          <h3 className="text-2xl font-display font-bold text-foreground mb-3">
-            Ready to Excel in Your Studies?
-          </h3>
-          <p className="text-muted-foreground mb-6 max-w-xl mx-auto">
-            Book your first tutoring session today and experience personalized learning 
-            that adapts to your needs and learning style.
-          </p>
-          <Button 
-            variant="gradient" 
-            size="xl"
-            onClick={handleBookSession}
-            className="gap-2"
-          >
-            Schedule Your Session
-            <Calendar className="w-5 h-5" />
-          </Button>
-        </CardContent>
-      </Card>
+      <div className="bg-slate-900/40 backdrop-blur-sm border border-cyan-500/15 rounded-2xl p-8 text-center">
+        <h3 className="text-xl font-bold font-display text-slate-100 mb-3">
+          Ready to Excel in Your Studies?
+        </h3>
+        <p className="text-sm text-slate-500 mb-6 max-w-xl mx-auto">
+          Book your first tutoring session today and experience personalized learning 
+          that adapts to your needs and learning style.
+        </p>
+        <button 
+          onClick={handleBookSession}
+          className="px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-medium flex items-center gap-2 mx-auto hover:shadow-[0_0_30px_rgba(6,182,212,0.3)] transition-all"
+        >
+          Schedule Your Session
+          <Calendar className="w-5 h-5" />
+        </button>
+      </div>
     </div>
   );
 };

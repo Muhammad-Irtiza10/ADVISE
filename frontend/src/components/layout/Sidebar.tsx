@@ -10,6 +10,7 @@ import {
   MessageCircle,
   LogOut,
   ChevronLeft,
+  ChevronRight,
   BookOpen,
   CalendarCheck,
   Calculator,
@@ -139,58 +140,86 @@ const Sidebar = () => {
   }, []);
 
   return (
-    <aside 
+    <aside
       className={cn(
-        "h-screen sticky top-0 flex flex-col border-r border-border/30 transition-all duration-300",
-        isCollapsed ? "w-20" : "w-64"
+        "h-screen sticky top-0 flex flex-col",
+        "bg-[#060a14]/95 backdrop-blur-2xl",
+        "border-r border-white/[0.04]",
+        "transition-all duration-300 ease-in-out z-30",
+        isCollapsed ? "w-[72px]" : "w-[260px]"
       )}
-      style={{ background: "linear-gradient(180deg, hsl(244 22% 10%), hsl(244 25% 7%))" }}
     >
+      {/* Subtle gradient accent along the top */}
+      <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-cyan-500/20 to-transparent" />
+
       {/* Logo */}
       <div className={cn(
-        "flex items-center gap-3 px-6 py-6 border-b border-white/5",
-        isCollapsed && "justify-center px-4"
+        "flex items-center gap-3 py-6 border-b border-white/[0.04]",
+        isCollapsed ? "px-4 justify-center" : "px-5"
       )}>
-        <div className="p-2.5 rounded-xl bg-gradient-to-br from-primary/30 to-accent/20 border border-primary/30 shadow-[0_0_20px_hsl(262_83%_68%/0.25)]">
-          <GraduationCap className="w-6 h-6 text-primary" />
+        <div className="relative w-10 h-10 shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center justify-center relative z-10 shadow-[0_0_20px_rgba(6,182,212,0.25)]">
+            <GraduationCap className="w-5 h-5 text-white" />
+          </div>
+          {/* Pulse glow behind logo */}
+          <div className="absolute inset-0 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-500 blur-lg opacity-30 animate-pulse-glow" />
         </div>
         {!isCollapsed && (
-          <span className="text-xl font-display font-bold gradient-text">ADVISE</span>
+          <div className="animate-fade-in overflow-hidden">
+            <h1 className="text-lg font-bold font-display tracking-tight gradient-text">ADVISE</h1>
+            <p className="text-[9px] text-slate-600 uppercase tracking-[0.2em]">Academic Portal</p>
+          </div>
         )}
       </div>
 
-      {/* Collapse Button */}
-      <button
-        onClick={() => setIsCollapsed(!isCollapsed)}
-        className="absolute -right-3 top-20 p-1.5 rounded-full bg-secondary border border-primary/20 hover:bg-primary/20 hover:border-primary/40 transition-all shadow-[0_0_10px_hsl(262_83%_68%/0.2)]"
-      >
-        <ChevronLeft className={cn(
-          "w-4 h-4 text-muted-foreground transition-transform",
-          isCollapsed && "rotate-180"
-        )} />
-      </button>
-
       {/* Navigation */}
-      <nav className="flex-1 px-3 py-6 space-y-0.5 overflow-y-auto">
+      <nav className={cn(
+        "flex-1 overflow-y-auto py-3 space-y-0.5",
+        isCollapsed ? "px-2" : "px-3"
+      )}>
         {(userType === "advisor" ? advisorNavItems : studentNavItems).map((item) => (
           <NavLink
             key={item.path}
             to={item.path}
             end={item.path === "/dashboard"}
-            className={({ isActive }) => cn(
-              "flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all duration-200 group relative",
-              isActive 
-                ? "bg-gradient-to-r from-primary/20 to-primary/5 text-primary border-l-[3px] border-primary shadow-[inset_6px_0_18px_-6px_hsl(262_83%_68%/0.3)]" 
-                : "text-muted-foreground hover:text-foreground hover:bg-white/5 border-l-[3px] border-transparent",
-              isCollapsed && "justify-center px-3"
-            )}
+            className={({ isActive }) =>
+              cn(
+                "group relative flex items-center gap-3 rounded-xl text-[13px] font-medium transition-all duration-200",
+                isCollapsed ? "px-0 py-2.5 justify-center" : "px-3 py-2.5",
+                isActive
+                  ? "bg-gradient-to-r from-cyan-500/[0.1] to-blue-500/[0.05] text-cyan-400 shadow-[inset_0_0_20px_rgba(6,182,212,0.06)] border border-cyan-500/[0.15]"
+                  : "text-slate-500 hover:text-slate-300 hover:bg-white/[0.02] border border-transparent"
+              )
+            }
           >
-            <item.icon className={cn(
-              "w-5 h-5 flex-shrink-0 transition-all duration-200",
-              "group-hover:scale-110"
-            )} />
-            {!isCollapsed && (
-              <span className="font-medium text-sm">{item.label}</span>
+            {({ isActive }) => (
+              <>
+                {/* Gradient line indicator */}
+                {isActive && !isCollapsed && (
+                  <div className="absolute left-0 top-[20%] bottom-[20%] w-[2px] rounded-full bg-gradient-to-b from-cyan-400 to-blue-500 shadow-[0_0_8px_rgba(6,182,212,0.5)]" />
+                )}
+                <div className="relative shrink-0">
+                  <item.icon className={cn(
+                    "w-[18px] h-[18px] transition-all duration-200",
+                    isActive ? "text-cyan-400" : "text-slate-500 group-hover:text-slate-300"
+                  )} />
+                  {isActive && (
+                    <div className="absolute -inset-1.5 bg-cyan-400/10 rounded-full blur-md" />
+                  )}
+                </div>
+                {!isCollapsed && (
+                  <span className="truncate">{item.label}</span>
+                )}
+                {/* Collapsed tooltip */}
+                {isCollapsed && (
+                  <div className="absolute left-full ml-3 px-3 py-1.5 rounded-lg bg-slate-800/95 backdrop-blur border border-white/[0.08]
+                                  text-xs text-slate-200 whitespace-nowrap opacity-0 invisible group-hover:opacity-100 group-hover:visible
+                                  transition-all duration-200 pointer-events-none shadow-[0_4px_20px_rgba(0,0,0,0.4)] z-50">
+                    {item.label}
+                    <div className="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 w-2 h-2 bg-slate-800/95 border-l border-b border-white/[0.08] rotate-45" />
+                  </div>
+                )}
+              </>
             )}
           </NavLink>
         ))}
@@ -198,43 +227,53 @@ const Sidebar = () => {
 
       {/* User Section */}
       <div className={cn(
-        "p-4 border-t border-white/5",
-        isCollapsed && "px-3"
+        "border-t border-white/[0.04] py-4",
+        isCollapsed ? "px-2" : "px-4"
       )}>
-        <div className={cn(
-          "flex items-center gap-3 p-3 rounded-xl bg-gradient-to-r from-primary/10 to-transparent border border-primary/10",
-          isCollapsed && "justify-center"
-        )}>
-          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary/40 to-accent/30 flex items-center justify-center flex-shrink-0 overflow-hidden ring-2 ring-primary/25">
-            {profilePicture ? (
-              <img 
-                src={`http://localhost:8000${profilePicture}`}
-                alt="Profile"
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <span className="text-white font-bold text-sm">{studentInitials}</span>
-            )}
-          </div>
-          {!isCollapsed && (
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-foreground truncate">{studentName}</p>
-              <p className="text-xs text-muted-foreground truncate">{studentProgram || "Program not set"}</p>
-            </div>
-          )}
-        </div>
+        {/* Gradient accent line */}
+        <div className="absolute bottom-[72px] left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
 
-        <button 
-          onClick={() => navigate("/")}
-          className={cn(
-            "flex items-center gap-3 w-full mt-3 px-4 py-2.5 rounded-lg",
-            "text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-all border border-transparent hover:border-red-500/15",
-            isCollapsed && "justify-center px-3"
-          )}
-        >
-          <LogOut className="w-5 h-5" />
-          {!isCollapsed && <span className="font-medium text-sm">Sign Out</span>}
-        </button>
+        {!isCollapsed && (
+          <div className="flex items-center gap-3 mb-3 px-1">
+            <div className="relative">
+              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-cyan-400 to-violet-500 flex items-center justify-center text-xs font-bold text-white shrink-0 ring-2 ring-cyan-500/20 ring-offset-2 ring-offset-[#060a14] overflow-hidden">
+                {profilePicture ? (
+                  <img 
+                    src={`http://localhost:8000${profilePicture}`}
+                    alt="Profile"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  studentInitials
+                )}
+              </div>
+              {/* Online indicator */}
+              <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-400 rounded-full border-2 border-[#060a14]" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-slate-200 truncate">{studentName}</p>
+              <p className="text-[11px] text-slate-600 truncate">{studentProgram || "Program not set"}</p>
+            </div>
+          </div>
+        )}
+        <div className={cn("flex items-center", isCollapsed ? "flex-col gap-2" : "gap-1")}>
+          <button
+            onClick={() => navigate("/")}
+            className={cn(
+              "flex items-center gap-2 rounded-xl text-[13px] text-slate-500 hover:text-rose-400 hover:bg-rose-500/[0.06] transition-all duration-200",
+              isCollapsed ? "p-2.5" : "flex-1 px-3 py-2"
+            )}
+          >
+            <LogOut className="w-4 h-4 shrink-0" />
+            {!isCollapsed && <span>Sign Out</span>}
+          </button>
+          <button
+            onClick={() => setIsCollapsed(!isCollapsed)}
+            className="p-2 rounded-xl text-slate-600 hover:text-slate-400 hover:bg-white/[0.03] transition-all shrink-0"
+          >
+            {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+          </button>
+        </div>
       </div>
     </aside>
   );

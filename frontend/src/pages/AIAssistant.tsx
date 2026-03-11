@@ -52,34 +52,34 @@ const suggestedQuestions = [
 
 const AIAssistant = () => {
   return (
-    <div className="p-8 max-w-5xl mx-auto">
+    <div className="max-w-5xl mx-auto space-y-6">
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-display font-bold text-foreground mb-2">AI Assistant</h1>
-        <p className="text-muted-foreground">Get instant answers to your academic questions</p>
+      <div>
+        <h1 className="text-2xl font-bold font-display text-slate-100 mb-1">AI Assistant</h1>
+        <p className="text-sm text-slate-500">Get instant answers to your academic questions</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Copilot Studio Embed */}
         <div className="lg:col-span-2">
-          <Card className="glass-card border-border/50 h-[600px] flex flex-col overflow-hidden">
-            <CardHeader className="pb-3 border-b border-border/50 flex-shrink-0">
+          <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl h-[600px] flex flex-col overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/[0.04] flex-shrink-0">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-primary/20">
-                  <Bot className="w-5 h-5 text-primary" />
+                <div className="p-2 rounded-xl bg-gradient-to-br from-cyan-400/15 to-blue-500/15">
+                  <Bot className="w-5 h-5 text-cyan-400" />
                 </div>
                 <div>
-                  <CardTitle className="text-lg font-display">ADVISE Assistant</CardTitle>
-                  <p className="text-xs text-muted-foreground">
+                  <h3 className="text-sm font-semibold font-display text-slate-100">ADVISE Assistant</h3>
+                  <p className="text-[10px] text-slate-600">
                     Powered by Microsoft Copilot • Always available
                   </p>
                 </div>
                 <div className="ml-auto flex items-center gap-1.5">
-                  <div className="w-2 h-2 rounded-full bg-status-completed animate-pulse" />
-                  <span className="text-xs text-muted-foreground">Online</span>
+                  <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="text-[10px] text-slate-500">Online</span>
                 </div>
               </div>
-            </CardHeader>
+            </div>
 
             {/* Copilot Studio iframe */}
             <div className="flex-1 overflow-hidden">
@@ -90,74 +90,76 @@ const AIAssistant = () => {
                 allow="microphone"
               />
             </div>
-          </Card>
+          </div>
         </div>
 
         {/* Sidebar */}
         <div className="space-y-6">
           {/* Quick Questions */}
-          <Card className="glass-card border-border/50">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-lg font-display flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-primary" />
-                Suggested Questions
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
+          <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl overflow-hidden">
+            <div className="px-5 pt-5 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-1 h-4 rounded-full bg-gradient-to-b from-cyan-400 to-blue-500" />
+                <Sparkles className="w-4 h-4 text-cyan-400" />
+                <h3 className="text-sm font-semibold font-display text-slate-100">Suggested Questions</h3>
+              </div>
+            </div>
+            <div className="px-5 pb-5 space-y-2">
               {suggestedQuestions.map((item, index) => (
                 <div
                   key={index}
-                  className="w-full flex items-start gap-3 p-3 rounded-xl bg-secondary/50 text-left"
+                  className="w-full flex items-start gap-3 p-3 rounded-xl bg-white/[0.02] border border-white/[0.04] hover:border-cyan-500/15 transition-all"
                 >
                   <div className={cn("p-2 rounded-lg flex-shrink-0", item.color)}>
-                    <item.icon className="w-4 h-4" />
+                    <item.icon className="w-3.5 h-3.5" />
                   </div>
                   <div>
-                    <p className="font-medium text-foreground text-sm">{item.title}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">{item.question}</p>
+                    <p className="font-medium text-slate-200 text-xs">{item.title}</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">{item.question}</p>
                   </div>
                 </div>
               ))}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
 
           {/* Capabilities */}
-          <Card className="glass-card border-border/50">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-lg font-display flex items-center gap-2">
-                <MessageCircle className="w-5 h-5 text-primary" />
-                What I Can Help With
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ul className="space-y-2 text-sm text-muted-foreground">
+          <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl overflow-hidden">
+            <div className="px-5 pt-5 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-1 h-4 rounded-full bg-gradient-to-b from-violet-400 to-purple-500" />
+                <MessageCircle className="w-4 h-4 text-violet-400" />
+                <h3 className="text-sm font-semibold font-display text-slate-100">What I Can Help With</h3>
+              </div>
+            </div>
+            <div className="px-5 pb-5">
+              <ul className="space-y-2 text-xs text-slate-500">
                 <li className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-primary" />
+                  <div className="w-1 h-1 rounded-full bg-cyan-400" />
                   Course prerequisites &amp; requirements
                 </li>
                 <li className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-primary" />
+                  <div className="w-1 h-1 rounded-full bg-cyan-400" />
                   Class schedules &amp; availability
                 </li>
                 <li className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-primary" />
+                  <div className="w-1 h-1 rounded-full bg-cyan-400" />
                   Waitlist information &amp; status
                 </li>
                 <li className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-primary" />
+                  <div className="w-1 h-1 rounded-full bg-cyan-400" />
                   Graduation planning
                 </li>
                 <li className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-primary" />
+                  <div className="w-1 h-1 rounded-full bg-cyan-400" />
                   Degree requirements
                 </li>
                 <li className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-primary" />
+                  <div className="w-1 h-1 rounded-full bg-cyan-400" />
                   Academic policies
                 </li>
               </ul>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </div>
       </div>
     </div>

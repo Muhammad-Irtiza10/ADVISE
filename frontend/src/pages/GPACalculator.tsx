@@ -223,34 +223,34 @@ export default function GPACalculator() {
   // Loading state
   if (isLoading) {
     return (
-      <div className="p-6 lg:p-8 max-w-7xl mx-auto space-y-6 animate-fade-in">
+      <div className="max-w-7xl mx-auto space-y-6">
         <div className="flex flex-col items-center justify-center py-24">
-          <Loader2 className="h-12 w-12 text-primary animate-spin mb-4" />
-          <p className="text-muted-foreground">Loading transcript data...</p>
+          <Loader2 className="h-10 w-10 text-cyan-400 animate-spin mb-4" />
+          <p className="text-sm text-slate-500">Loading transcript data...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="p-6 lg:p-8 max-w-7xl mx-auto space-y-6 animate-fade-in">
+    <div className="max-w-7xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-            <Calculator className="h-6 w-6 text-primary" />
+          <h1 className="text-2xl font-bold font-display text-slate-100 flex items-center gap-2">
+            <Calculator className="h-5 w-5 text-cyan-400" />
             GPA & CGPA Calculator
           </h1>
-          <p className="text-muted-foreground mt-1">
+          <p className="text-sm text-slate-500 mt-1">
             Predict your term and cumulative GPA based on expected grades
           </p>
         </div>
       </div>
 
       {/* Info banner */}
-      <div className="glass-card p-4 flex items-start gap-3 border-primary/20">
-        <Info className="h-5 w-5 text-primary shrink-0 mt-0.5" />
-        <p className="text-sm text-muted-foreground">
+      <div className="bg-slate-900/30 backdrop-blur-sm border border-cyan-500/15 rounded-2xl p-4 flex items-start gap-3">
+        <Info className="h-5 w-5 text-cyan-400 shrink-0 mt-0.5" />
+        <p className="text-sm text-slate-400">
           {courses.length > 0
             ? "Your in-progress courses have been loaded from your transcript. Select expected grades to predict your GPA in real-time."
             : "Your current GPA has been loaded from your transcript. Add your in-progress courses and select expected grades to predict your GPA in real-time."
@@ -259,17 +259,18 @@ export default function GPACalculator() {
       </div>
 
       {/* Current Academic Record */}
-      <Card className="glass-card border-border">
-        <CardHeader className="pb-4">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <GraduationCap className="h-5 w-5 text-primary" />
-            Current Academic Record
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
+      <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl overflow-hidden">
+        <div className="px-6 pt-6 pb-3">
+          <div className="flex items-center gap-2">
+            <div className="w-1 h-4 rounded-full bg-gradient-to-b from-cyan-400 to-blue-500" />
+            <GraduationCap className="h-4 w-4 text-cyan-400" />
+            <h3 className="text-sm font-semibold font-display text-slate-100">Current Academic Record</h3>
+          </div>
+        </div>
+        <div className="px-6 pb-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="text-sm font-medium text-muted-foreground">
+              <label className="text-[10px] font-medium text-slate-500 uppercase tracking-[0.15em]">
                 Current Cumulative GPA
               </label>
               <Input
@@ -280,11 +281,11 @@ export default function GPACalculator() {
                 placeholder="e.g. 3.45"
                 value={currentGPA}
                 onChange={(e) => setCurrentGPA(e.target.value)}
-                className="bg-secondary border-border"
+                className="bg-slate-800/40 border-white/[0.06] text-slate-200 focus:border-cyan-500/30"
               />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium text-muted-foreground">
+              <label className="text-[10px] font-medium text-slate-500 uppercase tracking-[0.15em]">
                 Total Earned Credits
               </label>
               <Input
@@ -294,39 +295,40 @@ export default function GPACalculator() {
                 placeholder="e.g. 45"
                 value={earnedCredits}
                 onChange={(e) => setEarnedCredits(e.target.value)}
-                className="bg-secondary border-border"
+                className="bg-slate-800/40 border-white/[0.06] text-slate-200 focus:border-cyan-500/30"
               />
             </div>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {/* Course Prediction Table */}
-      <Card className="glass-card border-border">
-        <CardHeader className="pb-4">
+      <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl overflow-hidden">
+        <div className="px-6 pt-6 pb-3">
           <div className="flex items-center justify-between">
-            <CardTitle className="text-lg flex items-center gap-2">
-              ⏳ Predict Your Grades
-            </CardTitle>
-            <Button size="sm" onClick={addCourse}>
-              <Plus className="h-4 w-4 mr-1" /> Add Course
-            </Button>
+            <div className="flex items-center gap-2">
+              <div className="w-1 h-4 rounded-full bg-gradient-to-b from-violet-400 to-purple-500" />
+              <h3 className="text-sm font-semibold font-display text-slate-100">⏳ Predict Your Grades</h3>
+            </div>
+            <button onClick={addCourse} className="px-3 py-1.5 rounded-lg bg-cyan-500/15 text-cyan-400 text-xs font-medium border border-cyan-500/20 hover:bg-cyan-500/20 transition-colors flex items-center gap-1">
+              <Plus className="h-3.5 w-3.5" /> Add Course
+            </button>
           </div>
-          <p className="text-sm text-muted-foreground mt-1">
+          <p className="text-xs text-slate-500 mt-1 ml-3">
             Add your current semester courses and select expected grades
           </p>
-        </CardHeader>
-        <CardContent>
+        </div>
+        <div className="px-6 pb-6">
           {courses.length === 0 ? (
-            <div className="text-center py-10 text-muted-foreground">
-              <Calculator className="h-10 w-10 mx-auto mb-3 opacity-40" />
-              <p className="font-medium">No courses added yet</p>
-              <p className="text-sm mt-1">Click "Add Course" to start predicting your GPA</p>
+            <div className="text-center py-10">
+              <Calculator className="h-10 w-10 mx-auto mb-3 text-slate-700" />
+              <p className="font-medium text-slate-400">No courses added yet</p>
+              <p className="text-sm mt-1 text-slate-600">Click "Add Course" to start predicting your GPA</p>
             </div>
           ) : (
             <div className="space-y-3">
               {/* Desktop table header */}
-              <div className="hidden md:grid grid-cols-[1fr_1.5fr_80px_140px_80px_40px] gap-3 px-3 pb-2 border-b border-border text-xs font-medium text-muted-foreground uppercase tracking-wider">
+              <div className="hidden md:grid grid-cols-[1fr_1.5fr_80px_140px_80px_40px] gap-3 px-3 pb-2 border-b border-white/[0.04] text-[10px] font-medium text-slate-500 uppercase tracking-[0.15em]">
                 <span>Course Code</span>
                 <span>Course Title</span>
                 <span>Credits</span>
@@ -344,19 +346,19 @@ export default function GPACalculator() {
                 return (
                   <div
                     key={course.id}
-                    className="grid grid-cols-1 md:grid-cols-[1fr_1.5fr_80px_140px_80px_40px] gap-3 items-center p-3 rounded-lg bg-secondary/30 border border-border/50"
+                    className="grid grid-cols-1 md:grid-cols-[1fr_1.5fr_80px_140px_80px_40px] gap-3 items-center p-3 rounded-xl bg-white/[0.02] border border-white/[0.04]"
                   >
                     <Input
                       placeholder="e.g. CSC 201"
                       value={course.course_code}
                       onChange={(e) => updateCourse(course.id, "course_code", e.target.value)}
-                      className="bg-secondary border-border font-mono text-sm"
+                      className="bg-slate-800/40 border-white/[0.06] font-mono text-sm text-slate-200 focus:border-cyan-500/30"
                     />
                     <Input
                       placeholder="Course Title"
                       value={course.course_title}
                       onChange={(e) => updateCourse(course.id, "course_title", e.target.value)}
-                      className="bg-secondary border-border text-sm"
+                      className="bg-slate-800/40 border-white/[0.06] text-sm text-slate-200 focus:border-cyan-500/30"
                     />
                     <Input
                       type="number"
@@ -367,7 +369,7 @@ export default function GPACalculator() {
                       onChange={(e) =>
                         updateCourse(course.id, "credits", parseFloat(e.target.value) || 0)
                       }
-                      className="bg-secondary border-border text-sm"
+                      className="bg-slate-800/40 border-white/[0.06] text-sm text-slate-200 focus:border-cyan-500/30"
                     />
                     <Select
                       value={course.expected_grade || ""}
@@ -375,7 +377,7 @@ export default function GPACalculator() {
                         updateCourse(course.id, "expected_grade", v || null)
                       }
                     >
-                      <SelectTrigger className="bg-secondary border-border text-sm">
+                      <SelectTrigger className="bg-slate-800/40 border-white/[0.06] text-sm text-slate-200">
                         <SelectValue placeholder="— Select —" />
                       </SelectTrigger>
                       <SelectContent>
@@ -386,12 +388,12 @@ export default function GPACalculator() {
                         ))}
                       </SelectContent>
                     </Select>
-                    <span className="text-sm font-semibold text-foreground text-center md:text-left">
+                    <span className="text-sm font-semibold text-slate-200 text-center md:text-left">
                       {qp}
                     </span>
                     <button
                       onClick={() => removeCourse(course.id)}
-                      className="text-muted-foreground hover:text-destructive transition-colors justify-self-center"
+                      className="text-slate-600 hover:text-rose-400 transition-colors justify-self-center"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -400,36 +402,37 @@ export default function GPACalculator() {
               })}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {/* Results */}
       {hasGrades && (
-        <div className="space-y-4 animate-fade-in">
-          <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-            📈 Results
-          </h2>
+        <div className="space-y-4">
+          <div className="flex items-center gap-2">
+            <div className="w-1 h-4 rounded-full bg-gradient-to-b from-emerald-400 to-teal-500" />
+            <h2 className="text-sm font-semibold font-display text-slate-100">📈 Results</h2>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div
-              className={`glass-card p-6 text-center border ${getGPABgColor(termGPA)}`}
+              className={`bg-slate-900/30 backdrop-blur-sm rounded-2xl p-6 text-center border ${getGPABgColor(termGPA)}`}
             >
-              <p className="text-sm font-medium text-muted-foreground mb-2">
+              <p className="text-xs font-medium text-slate-500 mb-2">
                 Estimated Term GPA
               </p>
-              <p className={`text-4xl font-bold ${getGPAColor(termGPA)}`}>
+              <p className={`text-4xl font-bold font-display ${getGPAColor(termGPA)}`}>
                 {termGPA.toFixed(2)}
               </p>
-              <p className="text-xs text-muted-foreground mt-2">
+              <p className="text-[10px] text-slate-600 mt-2">
                 {totalTermCredits} credits · {totalTermQP.toFixed(1)} quality points
               </p>
             </div>
             <div
-              className={`glass-card p-6 text-center border ${getGPABgColor(estimatedCumulativeGPA)}`}
+              className={`bg-slate-900/30 backdrop-blur-sm rounded-2xl p-6 text-center border ${getGPABgColor(estimatedCumulativeGPA)}`}
             >
-              <p className="text-sm font-medium text-muted-foreground mb-2">
+              <p className="text-xs font-medium text-slate-500 mb-2">
                 Estimated Cumulative GPA
               </p>
-              <p className={`text-4xl font-bold ${getGPAColor(estimatedCumulativeGPA)}`}>
+              <p className={`text-4xl font-bold font-display ${getGPAColor(estimatedCumulativeGPA)}`}>
                 {estimatedCumulativeGPA.toFixed(2)}
               </p>
               {standing && (
