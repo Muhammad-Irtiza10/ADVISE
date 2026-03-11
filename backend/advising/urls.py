@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from . import views_manager
+from . import views_manager_pdf
 
 app_name = 'advising'
 
@@ -12,6 +13,11 @@ urlpatterns = [
     path('manager/reports/semester/', views_manager.manager_reports_semester, name='manager-reports-semester'),
     path('manager/reports/student/', views_manager.manager_reports_student, name='manager-reports-student'),
     path('manager/reports/advisor/', views_manager.manager_reports_advisor, name='manager-reports-advisor'),
+    # PDF report endpoints
+    path('manager/reports/summary/pdf/', views_manager_pdf.manager_reports_summary_pdf, name='manager-reports-summary-pdf'),
+    path('manager/reports/semester/pdf/', views_manager_pdf.manager_reports_semester_pdf, name='manager-reports-semester-pdf'),
+    path('manager/reports/student/pdf/', views_manager_pdf.manager_reports_student_pdf, name='manager-reports-student-pdf'),
+    path('manager/reports/advisor/pdf/', views_manager_pdf.manager_reports_advisor_pdf, name='manager-reports-advisor-pdf'),
     path('manager/public-holidays/', views_manager.manager_public_holidays, name='manager-public-holidays'),
     path('manager/public-holidays/<int:holiday_id>/', views_manager.manager_public_holiday_delete, name='manager-public-holiday-delete'),
     path('manager/appointments/', views_manager.manager_appointments_raw, name='manager-appointments-raw'),

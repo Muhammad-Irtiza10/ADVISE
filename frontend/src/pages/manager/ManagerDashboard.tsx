@@ -127,6 +127,7 @@ interface NotesData {
   advisors: { id: number; name: string }[];
   students: { id: number; name: string }[];
   months: string[];
+  years: string[];
 }
 
 interface Holiday {
@@ -284,6 +285,20 @@ const exportCsv = (rows: Record<string, unknown>[], filename: string) => {
   URL.revokeObjectURL(url);
 };
 
+const downloadPdf = async (url: string, filename: string) => {
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${localStorage.getItem("access_token") || ""}` },
+  });
+  if (!res.ok) return;
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(objectUrl);
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Main Component
 // ─────────────────────────────────────────────────────────────────────────────
@@ -301,6 +316,7 @@ const ManagerDashboard = () => {
   const [noteAdvisor, setNoteAdvisor] = useState("all");
   const [noteStudent, setNoteStudent] = useState("all");
   const [noteMonth, setNoteMonth] = useState("all");
+  const [noteYear, setNoteYear] = useState("all");
   const [noteSort, setNoteSort] = useState("newest");
 
   // ── Tab 3 ─────────────────────────────────────────────────────────────────
@@ -488,6 +504,7 @@ const ManagerDashboard = () => {
     if (noteAdvisor !== "all") params.append("advisor", noteAdvisor);
     if (noteStudent !== "all") params.append("student", noteStudent);
     if (noteMonth !== "all") params.append("month", noteMonth);
+    if (noteYear !== "all") params.append("year", noteYear);
     params.append("sort", noteSort);
     try {
       const r = await fetch(`${API}/meeting-notes/?${params}`, { headers: authHeaders() });
@@ -498,7 +515,7 @@ const ManagerDashboard = () => {
     } finally {
       setNotesLoading(false);
     }
-  }, [noteAdvisor, noteStudent, noteMonth, noteSort]);
+  }, [noteAdvisor, noteStudent, noteMonth, noteYear, noteSort]);
 
   const fetchHolidays = useCallback(async () => {
     setHolidaysLoading(true);
@@ -556,7 +573,7 @@ const ManagerDashboard = () => {
   // Refetch notes when filters change
   useEffect(() => {
     if (activeTab === "notes") fetchNotes();
-  }, [noteAdvisor, noteStudent, noteMonth, noteSort, fetchNotes, activeTab]);
+  }, [noteAdvisor, noteStudent, noteMonth, noteYear, noteSort, fetchNotes, activeTab]);
 
   // ── Reports fetchers ────────────────────────────────────────────────────
   const generateSummary = async () => {
@@ -972,7 +989,7 @@ const ManagerDashboard = () => {
               <Filter className="w-4 h-4 text-red-400" />
               <span className="text-white text-sm font-medium">Filters</span>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               <div>
                 <Label className="text-slate-400 text-xs mb-1">Advisor</Label>
                 <Select value={noteAdvisor} onValueChange={setNoteAdvisor}>
@@ -1019,6 +1036,22 @@ const ManagerDashboard = () => {
                           month: "long",
                           year: "numeric",
                         })}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-slate-400 text-xs mb-1">Year</Label>
+                <Select value={noteYear} onValueChange={setNoteYear}>
+                  <SelectTrigger className="h-9 bg-slate-900 border-slate-700 text-white text-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-[#1a0507] border-red-900/40">
+                    <SelectItem value="all">All Years</SelectItem>
+                    {notesData?.years?.map((y) => (
+                      <SelectItem key={y} value={y}>
+                        {y}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -1170,25 +1203,15 @@ const ManagerDashboard = () => {
                       </span>
                       <button
                         onClick={() =>
-                          exportCsv(
-                            [
-                              {
-                                Period: summaryData.period,
-                                Total_Sessions: summaryData.total_sessions,
-                                Completed: summaryData.completed,
-                                Confirmed: summaryData.confirmed,
-                                Cancelled: summaryData.cancelled,
-                                Active_Advisors: summaryData.active_advisors,
-                                Completion_Rate: `${summaryData.completion_rate}%`,
-                              },
-                            ],
-                            `summary_report_${summaryData.period}.csv`
+                          downloadPdf(
+                            `${API}/reports/summary/pdf/${reportPeriod ? `?period=${reportPeriod}` : ""}`,
+                            `Overall_Summary_${summaryData.period}.pdf`
                           )
                         }
                         className="flex items-center gap-1 text-xs text-red-400 hover:text-red-300 transition-colors"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        CSV
+                        PDF
                       </button>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
@@ -1244,21 +1267,15 @@ const ManagerDashboard = () => {
                     <div className="flex justify-end">
                       <button
                         onClick={() =>
-                          exportCsv(
-                            semesterData.map((r) => ({
-                              Advisor: r.advisor_name,
-                              Total: r.total_sessions,
-                              Completed: r.completed,
-                              Avg_Rating: r.avg_rating,
-                              Completion_Rate: `${r.completion_rate}%`,
-                            })),
-                            "semester_comparison.csv"
+                          downloadPdf(
+                            `${API}/reports/semester/pdf/${reportPeriod ? `?period=${reportPeriod}` : ""}`,
+                            `Semester_Comparison${reportPeriod ? `_${reportPeriod}` : ""}.pdf`
                           )
                         }
                         className="flex items-center gap-1 text-xs text-red-400 hover:text-red-300 transition-colors"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        CSV
+                        PDF
                       </button>
                     </div>
                     <div className="overflow-x-auto">
@@ -1329,26 +1346,15 @@ const ManagerDashboard = () => {
                     <div className="flex justify-end">
                       <button
                         onClick={() =>
-                          exportCsv(
-                            [
-                              {
-                                Name: studentReport.student.name,
-                                ID: studentReport.student.id,
-                                Email: studentReport.student.email,
-                                Program: studentReport.student.program,
-                                Total_Bookings: studentReport.stats.total_bookings,
-                                Attendance_Rate: `${studentReport.stats.attendance_rate}%`,
-                                Student_Cancellations: studentReport.stats.student_cancellations,
-                                Advisor_Cancellations: studentReport.stats.advisor_cancellations,
-                              },
-                            ],
-                            `student_report_${studentReport.student.id}.csv`
+                          downloadPdf(
+                            `${API}/reports/student/pdf/?student_id=${selectedStudent}${reportPeriod ? `&period=${reportPeriod}` : ""}`,
+                            `Student_Report_${studentReport.student.id}.pdf`
                           )
                         }
                         className="flex items-center gap-1 text-xs text-red-400 hover:text-red-300 transition-colors"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        CSV
+                        PDF
                       </button>
                     </div>
                     <div className="p-3 rounded-lg bg-red-950/20 border border-red-900/20">
@@ -1435,25 +1441,15 @@ const ManagerDashboard = () => {
                     <div className="flex justify-end">
                       <button
                         onClick={() =>
-                          exportCsv(
-                            [
-                              {
-                                Name: advisorReport.advisor.name,
-                                Email: advisorReport.advisor.email,
-                                Department: advisorReport.advisor.department,
-                                Total_Sessions: advisorReport.stats.total_sessions,
-                                Unique_Students: advisorReport.stats.unique_students,
-                                Avg_Rating: advisorReport.stats.avg_rating,
-                                Completion_Rate: `${advisorReport.stats.completion_rate}%`,
-                              },
-                            ],
-                            `advisor_report_${advisorReport.advisor.name.replace(/ /g, "_")}.csv`
+                          downloadPdf(
+                            `${API}/reports/advisor/pdf/?advisor_id=${selectedAdvisor}${reportPeriod ? `&period=${reportPeriod}` : ""}`,
+                            `Advisor_Report_${advisorReport.advisor.name.replace(/ /g, "_")}.pdf`
                           )
                         }
                         className="flex items-center gap-1 text-xs text-red-400 hover:text-red-300 transition-colors"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        CSV
+                        PDF
                       </button>
                     </div>
                     <div className="p-3 rounded-lg bg-red-950/20 border border-red-900/20">
@@ -1499,7 +1495,7 @@ const ManagerDashboard = () => {
           {/* Print hint */}
           <div className="flex items-center gap-2 p-3 rounded-lg bg-slate-900/60 border border-slate-700/40 text-slate-400 text-xs">
             <Printer className="w-4 h-4 flex-shrink-0" />
-            Tip: Use your browser's Print (Ctrl+P) and select "Save as PDF" to export any report as a PDF document.
+            Tip: Click the PDF button after generating a report to download it. The report period filter applies to all PDF exports.
           </div>
         </TabsContent>
 

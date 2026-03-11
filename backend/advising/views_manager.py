@@ -21,7 +21,7 @@ Endpoints match the 5-tab Admin Dashboard described in listFeatures.txt:
 
 import datetime
 from django.db.models import Count, Avg
-from django.db.models.functions import TruncMonth
+from django.db.models.functions import TruncMonth, TruncYear
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, BasePermission
@@ -168,12 +168,14 @@ def manager_meeting_notes(request):
       advisor  — Advisor.id  (optional)
       student  — User.id     (optional)
       month    — "YYYY-MM"   (optional)
+      year     — "YYYY"      (optional)
       sort     — "newest" | "oldest" (default: newest)
     Returns filtered completed appointments with notes, plus dropdown options.
     """
     advisor_filter = request.GET.get('advisor', '')
     student_filter = request.GET.get('student', '')
     month_filter   = request.GET.get('month', '')
+    year_filter    = request.GET.get('year', '')
     sort_order     = request.GET.get('sort', 'newest')
 
     qs = Appointment.objects.filter(
@@ -189,6 +191,11 @@ def manager_meeting_notes(request):
             year, month = month_filter.split('-')
             qs = qs.filter(date__year=int(year), date__month=int(month))
         except (ValueError, AttributeError):
+            pass
+    if year_filter:
+        try:
+            qs = qs.filter(date__year=int(year_filter))
+        except (ValueError, TypeError):
             pass
 
     if sort_order == 'oldest':
@@ -244,12 +251,26 @@ def manager_meeting_notes(request):
         if m['month']
     ]
 
+    years_qs = (
+        Appointment.objects.filter(status='completed')
+        .annotate(year=TruncYear('date'))
+        .values('year')
+        .distinct()
+        .order_by('year')
+    )
+    years_list = [
+        str(y['year'].year)
+        for y in years_qs
+        if y['year']
+    ]
+
     return Response({
         'notes': notes_data,
         'total': len(notes_data),
         'advisors': advisors_list,
         'students': students_list,
         'months': months_list,
+        'years': years_list,
     })
 
 
