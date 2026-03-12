@@ -195,8 +195,8 @@ class Command(BaseCommand):
         parser.add_argument(
             'major',
             type=str,
-            choices=['CS', 'CE'],
-            help='Major: CS or CE'
+            choices=['CS', 'CE', 'SE', 'ME'],
+            help='Major: CS, CE, SE, or ME'
         )
     
     def handle(self, *args, **options):

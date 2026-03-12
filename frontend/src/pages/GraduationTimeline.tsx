@@ -204,10 +204,17 @@ const GraduationTimeline = () => {
         }
       );
 
-      const { recommended_courses, term, availability_checked } = response.data;
+      const { recommended_courses, term, availability_checked, student_flowchart_position, total_courses_checked } = response.data;
 
       // Store current semester from API
       setCurrentSemester(term || "Current Semester");
+      
+      console.log("Smart Plan Debug:", {
+        student_flowchart_position,
+        total_courses_checked,
+        recommended_count: recommended_courses?.length || 0,
+        availability_checked
+      });
 
       if (!recommended_courses || recommended_courses.length === 0) {
         const message = "You're all set! No additional courses needed for this semester, or all prerequisites are not yet met.";

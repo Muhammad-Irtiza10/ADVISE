@@ -77,6 +77,8 @@ class SemesterTimelineView(generics.RetrieveAPIView):
                     major_code = 'CS'
                 elif 'software engineering' in pn:
                     major_code = 'SE'
+                elif 'mechanical engineering' in pn:
+                    major_code = 'ME'
             if major_code:
                 acad_year = target_user.get_academic_year()
                 if acad_year:
@@ -326,16 +328,34 @@ class SemesterTimelineView(generics.RetrieveAPIView):
                 elif course['status'] == 'in_progress':
                     total_in_progress_credits += course['credits']
         
-        # Get total required credits from user's program
-        # Default to 132 for CS/CE programs (standard requirement)
-        total_required_credits = 132
+        # Get total required credits — look up DegreeRequirements in DB first
+        # (works automatically for every current and future major).
+        # Falls back to hardcoded values only if the record hasn't been seeded yet.
+        total_required_credits = 132  # ultimate fallback
         program_name = meta.get('program', '')
-        
-        # Adjust based on program if needed
-        if 'computer science' in program_name.lower() or 'cs' in program_name.lower():
-            total_required_credits = 127  # CS specific
-        elif 'computer engineering' in program_name.lower() or 'ce' in program_name.lower():
-            total_required_credits = 132  # CE specific
+
+        # Resolve major code: prefer the user's registered program, else infer from transcript
+        _req_major_code = getattr(getattr(target_user, 'program', None), 'code', None)
+        if not _req_major_code:
+            pn = program_name.lower()
+            if 'mechanical engineering' in pn:
+                _req_major_code = 'ME'
+            elif 'computer engineering' in pn:
+                _req_major_code = 'CE'
+            elif 'software engineering' in pn:
+                _req_major_code = 'SE'
+            elif 'computer science' in pn:
+                _req_major_code = 'CS'
+
+        if _req_major_code:
+            try:
+                total_required_credits = DegreeRequirements.objects.get(
+                    major=_req_major_code
+                ).total_credits_required
+            except DegreeRequirements.DoesNotExist:
+                # Seed not yet run for this major — use known defaults
+                _fallback = {'CS': 127, 'CE': 132, 'SE': 132, 'ME': 134}
+                total_required_credits = _fallback.get(_req_major_code, 132)
         
         # Calculate remaining credits
         remaining_credits = max(0, total_required_credits - total_completed_credits - total_in_progress_credits)
@@ -437,12 +457,14 @@ class SemesterTimelineView(generics.RetrieveAPIView):
                 cat = self._classify_course_code(sc.code)
                 req[cat] += sc.credits
         else:
-            # Fallback: CS 127 / CE 132 split
+            # Fallback credit splits when no schedule is loaded
             pn = program_name.lower()
             if 'computer science' in pn or (' cs' in pn and 'engineering' not in pn):
-                req = {'gen_ed': 25, 'soe': 26, 'major': 76}
+                req = {'gen_ed': 25, 'soe': 26, 'major': 76}   # CS 127 cr
+            elif 'mechanical engineering' in pn or pn == 'me':
+                req = {'gen_ed': 32, 'soe': 32, 'major': 70}   # ME 134 cr
             else:
-                req = {'gen_ed': 25, 'soe': 26, 'major': 81}
+                req = {'gen_ed': 25, 'soe': 26, 'major': 81}   # CE/SE 132 cr
 
         # ── Accumulate student transcript credits per category ─────────────────
         totals = {
@@ -641,9 +663,11 @@ class SmartStudyPlanView(generics.GenericAPIView):
     
     def _determine_current_semester(self):
         """
-        Determine the current or next upcoming semester based on current date.
-        Returns tuple: (semester_name, term_code)
-        Examples: ("Spring 2026", "2026SP"), ("Fall 2026", "2026FA")
+        Determine the semester to recommend courses for.
+        Returns tuple: (semester_name, term_code, availability_term_code)
+        
+        semester_name/term_code: The semester being planned (e.g., Fall 2026)
+        availability_term_code: The semester to check for seat availability (Fall 2025 for testing)
         """
         from datetime import date
         
@@ -651,25 +675,77 @@ class SmartStudyPlanView(generics.GenericAPIView):
         current_year = today.year
         current_month = today.month
         
-        # Semester date ranges (approximate):
-        # Spring: January - May (months 1-5)
-        # Summer: June - August (months 6-8)
-        # Fall: September - December (months 9-12)
+        # FOR TESTING: Always recommend Fall 2026 and check Fall 2025 availability
+        semester_name = f"Fall 2026"
+        term_code = f"2026FA"
+        availability_term_code = f"2025FA"  # Use Fall 2025 data for testing
         
+        # NOTE: Original logic (commented for later restoration):
+        # if current_month >= 1 and current_month <= 5:
+        #     semester_name = f"Spring {current_year}"
+        #     term_code = f"{current_year}SP"
+        # elif current_month >= 6 and current_month <= 8:
+        #     semester_name = f"Summer {current_year}"
+        #     term_code = f"{current_year}SU"
+        # else:
+        #     semester_name = f"Fall {current_year}"
+        #     term_code = f"{current_year}FA"
+        # availability_term_code = term_code  # Same as planning semester
+        
+        return semester_name, term_code, availability_term_code
+    
+    def _determine_student_flowchart_position(self, target_user, completed_courses, in_progress_courses):
+        """
+        Determine the student's current position in the flowchart (e.g., Y3S2).
+        This helps prioritize courses from the appropriate semester in the flowchart.
+        
+        Returns tuple: (year_code, semester_code)
+        Examples: ("Y3", "S2"), ("Y4", "S1")
+        """
+        from datetime import date
+        
+        today = date.today()
+        current_month = today.month
+        
+        # Determine current calendar semester
         if current_month >= 1 and current_month <= 5:
-            # Currently in Spring semester
-            semester_name = f"Spring {current_year}"
-            term_code = f"{current_year}SP"
+            calendar_semester = "S2"  # Spring
         elif current_month >= 6 and current_month <= 8:
-            # Currently in Summer, show Fall semester
-            semester_name = f"Fall {current_year}"
-            term_code = f"{current_year}FA"
-        else:  # months 9-12
-            # Currently in Fall, show next Spring semester
-            semester_name = f"Spring {current_year + 1}"
-            term_code = f"{current_year + 1}SP"
+            calendar_semester = "S3"  # Summer
+        else:
+            calendar_semester = "S1"  # Fall
         
-        return semester_name, term_code
+        # Get student's year of study from transcript or user model
+        year_of_study = target_user.year_of_study if target_user.year_of_study else 1
+        
+        # For planning, count both completed and in-progress credits so the next
+        # semester recommendation reflects the student's expected standing.
+        if hasattr(target_user, 'transcript'):
+            try:
+                transcript = target_user.transcript
+                json_data = transcript.generate_course_json()
+                courses = json_data['rows']
+                total_credits = sum(
+                    float(c.get('credits') or 0) 
+                    for c in courses 
+                    if c.get('status') in ('completed', 'in_progress')
+                )
+                
+                # Estimate year based on credits (rough: 30 credits per year)
+                if total_credits >= 90:
+                    year_of_study = 4
+                elif total_credits >= 60:
+                    year_of_study = 3
+                elif total_credits >= 30:
+                    year_of_study = 2
+                else:
+                    year_of_study = 1
+            except:
+                pass
+        
+        year_code = f"Y{year_of_study}"
+        
+        return year_code, calendar_semester
     
     def _fetch_available_courses(self, term_code):
         """
@@ -711,11 +787,14 @@ class SmartStudyPlanView(generics.GenericAPIView):
     def post(self, request, *args, **kwargs):
         user = request.user
         
-        # Automatically determine current semester (no longer require term parameter)
-        semester_name, term_code = self._determine_current_semester()
+        # Automatically determine semester to plan for and which term to check availability
+        semester_name, term_code, availability_term_code = self._determine_current_semester()
         
-        # Fetch available courses for this semester
-        available_courses_this_semester = self._fetch_available_courses(term_code)
+        # Fetch available courses using the availability term code (Fall 2025 for testing)
+        available_courses_this_semester = self._fetch_available_courses(availability_term_code)
+        
+        print(f"[SMART PLAN] Planning for: {semester_name} ({term_code})")
+        print(f"[SMART PLAN] Checking availability from: {availability_term_code} (testing)")
         
         # Support advisor context with student_id parameter
         student_id_param = request.query_params.get('student_id')
@@ -798,18 +877,95 @@ class SmartStudyPlanView(generics.GenericAPIView):
         encountered_placeholders = defaultdict(int)
         
         # Get user's program to determine remaining requirements
-        program_name = user.program.name if user.program else ''
+        program_name = target_user.program.name if target_user.program else ''
+        program_code = target_user.program.code if target_user.program else None
         
-        # Get all available courses from Course model
-        all_courses = Course.objects.all()
+        # Get courses ONLY from the student's specific schedule (major + academic year).
+        # Using schedule__major alone would pull courses from ALL schedule versions for that
+        # major, multiplying placeholder slots (GEN ED, electives) and breaking the
+        # fulfilled-placeholder counts.
+        if program_code:
+            from flowchart.models import Schedule as FlowSchedule
+            acad_year = target_user.get_academic_year()
+            student_schedule = None
+            if acad_year:
+                student_schedule = FlowSchedule.objects.filter(
+                    major=program_code, academic_year=acad_year
+                ).first()
+            if student_schedule:
+                all_courses = Course.objects.filter(
+                    schedule=student_schedule
+                ).exclude(year='', semester='')
+                print(f"[SMART PLAN] Program: {program_code}, Academic year: {acad_year}, Schedule ID: {student_schedule.id}, Total courses: {all_courses.count()}")
+            else:
+                # Fallback: use all schedules for this major if no specific one found
+                all_courses = Course.objects.filter(schedule__major=program_code)
+                print(f"[SMART PLAN] Program: {program_code}, No specific schedule found (acad_year={acad_year}), Total courses in catalog: {all_courses.count()}")
+        else:
+            # If no program set, cannot generate recommendations
+            return Response(
+                {"error": "No program/major set for this student. Please update profile first."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         
+        print(f"[SMART PLAN] Completed courses: {len(completed_courses)}, In-progress: {len(in_progress_courses)}")
+        print(f"[SMART PLAN] Available courses in {availability_term_code}: {len(available_courses_this_semester) if available_courses_this_semester else 'ALL (no filter)'}")
+
+        # --- Auto-detect extra completed courses to fill placeholder slots ---
+        # Build the set of all specific required course codes (non-placeholder) from the schedule.
+        # These are the only codes the system can match directly against completed_courses.
+        required_specific_codes = set()
+        for _c in all_courses:
+            _code = _c.code.strip().upper().replace(' ', '')
+            if _code and _code != 'GENED':
+                # For OR courses (e.g., "ARAB101ORARAB110"), expand both options
+                if 'OR' in _code:
+                    for _opt in re.split(r'\s*OR\s*', _c.code.strip().upper()):
+                        required_specific_codes.add(_opt.strip().replace(' ', ''))
+                else:
+                    required_specific_codes.add(_code)
+
+        # Find which courses were already counted via manual course_mappings so we don't double-count
+        manually_mapped_codes = set()
+        for _ph_key, _mapped_code in course_mappings.items():
+            _norm = _mapped_code.strip().upper().replace(' ', '')
+            if _norm in completed_courses or _norm in in_progress_courses:
+                manually_mapped_codes.add(_norm)
+
+        # Extra completed courses = completed courses that are neither specific required courses
+        # nor already accounted for by a manual placeholder mapping.
+        # These are the courses (e.g., GEN ED subjects, technical electives) the student finished
+        # but that have no direct code match in the schedule — they fill placeholder slots.
+        _extra_completed = completed_courses - required_specific_codes - manually_mapped_codes
+        extra_completed_count = len(_extra_completed)
+        print(f"[SMART PLAN] Extra completed courses (auto-fill placeholder pool): {extra_completed_count} {_extra_completed}")
+        # -----------------------------------------------------------------------
+
         # Find courses that are needed (not completed, not in progress)
         recommended_courses = []
         
+        # Debug counters
+        debug_stats = {
+            'total_checked': 0,
+            'already_completed': 0,
+            'already_in_progress': 0,
+            'placeholder_fulfilled': 0,
+            'prerequisites_not_met': 0,
+            'not_available_this_semester': 0,
+            'recommended': 0
+        }
+        
         for course in all_courses:
+            debug_stats['total_checked'] += 1
             course_code_original = course.code.strip()  # Keep original with spaces for OR detection
             course_code = course_code_original.upper().replace(' ', '')
             course_title = course.title.strip()
+            
+            # Debug specific courses (e.g., MENG 491)
+            is_debug_course = 'MENG491' in course_code or 'MENG492' in course_code or 'senior design' in course_title.lower()
+            if is_debug_course:
+                print(f"\n[DEBUG] Found {course_code} - {course_title}")
+                print(f"  Year: {course.year}, Semester: {course.semester}")
             
             # Handle OR courses BEFORE normalization (e.g., "ARAB 101 OR ARAB 110")
             if ' OR ' in course_code_original.upper() or ' or ' in course_code_original.lower():
@@ -819,12 +975,20 @@ class SmartStudyPlanView(generics.GenericAPIView):
                     for opt in course_code_original.upper().split(' OR ')
                 ]
                 if any(opt in completed_courses or opt in in_progress_courses for opt in or_options):
+                    if is_debug_course:
+                        print(f"  ❌ FILTERED: OR option already completed/in-progress")
                     continue  # Skip if any OR option is satisfied
             
             # Skip if course code is empty/blank (placeholder course) and check if it's been fulfilled
             if not course_code or course_code == '':
                 # This is a placeholder course (Free Elective, Technical Elective, etc.)
-                # Extract base name for counting
+                # For empty-code courses the frontend uniqueId IS the course title, so we can
+                # do a DIRECT lookup in fulfilled_placeholders before falling back to counting.
+                if course_title in fulfilled_placeholders:
+                    debug_stats['placeholder_fulfilled'] += 1
+                    continue  # Skip: this exact placeholder slot was manually mapped & completed
+
+                # Extract base name for counting (fallback path)
                 base_title = re.sub(r'\s+I+$', '', course_title)  # Remove " I", " II" suffixes
                 
                 # Increment counter for this placeholder type
@@ -833,52 +997,85 @@ class SmartStudyPlanView(generics.GenericAPIView):
                 # Check if we've already fulfilled enough of this placeholder type
                 fulfilled_count = placeholder_counts.get(base_title, 0)
                 if encountered_placeholders[base_title] <= fulfilled_count:
-                    continue  # Skip this placeholder, enough have been fulfilled
+                    debug_stats['placeholder_fulfilled'] += 1
+                    continue  # Skip this placeholder: fulfilled via manual mapping (count-based)
+                elif extra_completed_count > 0:
+                    # Auto-detect: student has a completed course not matched to a specific
+                    # required course — it likely satisfies this placeholder slot.
+                    extra_completed_count -= 1
+                    debug_stats['placeholder_fulfilled'] += 1
+                    continue  # Skip this placeholder: auto-fulfilled by an extra transcript course
             
             # Handle "GEN ED" courses (they have code "GEN ED" but different titles)
             # The mapping key is usually "GEN ED", "GEN ED-1", etc.
             elif course_code == 'GENED':
                 # Increment counter for GEN ED placeholders
                 encountered_placeholders['GEN ED'] += 1
-                
-                # Count how many GEN ED mappings have been fulfilled
+                gen_ed_count = encountered_placeholders['GEN ED']
+
+                # Reconstruct the uniqueId the frontend assigns to this GEN ED slot:
+                # 1st → "GEN ED", 2nd → "GEN ED-1", 3rd → "GEN ED-2", etc.
+                gen_ed_unique_id = 'GEN ED' if gen_ed_count == 1 else f'GEN ED-{gen_ed_count - 1}'
+
+                # DIRECT lookup: check if this exact slot was manually mapped & completed
+                if gen_ed_unique_id in fulfilled_placeholders:
+                    debug_stats['placeholder_fulfilled'] += 1
+                    continue  # Skip: this exact GEN ED slot was manually mapped & completed
+
+                # Fallback: count-based check
                 fulfilled_gen_ed_count = placeholder_counts.get('GEN ED', 0)
-                
-                # Skip if we've already fulfilled enough GEN ED courses
-                if encountered_placeholders['GEN ED'] <= fulfilled_gen_ed_count:
-                    continue  # Skip this GEN ED, enough have been fulfilled
+                if gen_ed_count <= fulfilled_gen_ed_count:
+                    debug_stats['placeholder_fulfilled'] += 1
+                    continue  # Skip this GEN ED: fulfilled via manual mapping (count-based)
+                elif extra_completed_count > 0:
+                    # Auto-detect: an extra transcript course fills this GEN ED slot
+                    extra_completed_count -= 1
+                    debug_stats['placeholder_fulfilled'] += 1
+                    continue  # Skip this GEN ED: auto-fulfilled by an extra transcript course
             
             # Skip if already completed or in progress (normal courses)
             if course_code and (course_code in completed_courses or course_code in in_progress_courses):
+                if course_code in completed_courses:
+                    debug_stats['already_completed'] += 1
+                else:
+                    debug_stats['already_in_progress'] += 1
+                if is_debug_course:
+                    print(f"  ❌ FILTERED: Already completed/in-progress")
                 continue
             
+            # Credits used for planning should include current in-progress work.
+            total_planning_credits = sum(
+                float(c.get('credits') or 0)
+                for c in courses
+                if c.get('status') in ('completed', 'in_progress')
+            )
+
             # Special handling for internship courses
             if course_code in ['CSCI390', 'CSCI391']:
                 # CSCI 390: Requires 60 credits completed (after 2nd year)
                 if course_code == 'CSCI390':
-                    completed_credits = sum(
-                        float(c.get('credits', 0)) 
-                        for c in courses 
-                        if c.get('status') == 'completed'
-                    )
-                    if completed_credits < 60:
+                    if total_planning_credits < 60:
                         continue  # Skip CSCI 390 if less than 60 credits
                 
                 # CSCI 391: Requires CSCI 390 to be completed (after 3rd year)
                 elif course_code == 'CSCI391':
-                    if 'CSCI390' not in completed_courses:
+                    if 'CSCI390' not in completed_courses and 'CSCI390' not in in_progress_courses:
                         continue  # Skip CSCI 391 if CSCI 390 not completed
             
-            # Check prerequisites (pass total credits for credit-hour requirements)
-            # Calculate total completed credits from transcript
-            total_completed_credits = sum(
-                float(c.get('credits', 0)) 
-                for c in courses 
-                if c.get('status') == 'completed'
+            # Check prerequisites using completed + in-progress credits because
+            # this endpoint is planning for the next semester.
+            prerequisites_met = self._check_prerequisites(
+                course, 
+                completed_courses, 
+                in_progress_courses, 
+                total_planning_credits,
+                debug=is_debug_course  # Enable debug logging for tracked courses
             )
-            prerequisites_met = self._check_prerequisites(course, completed_courses, in_progress_courses, total_completed_credits)
             
             if not prerequisites_met:
+                debug_stats['prerequisites_not_met'] += 1
+                if is_debug_course:
+                    print(f"  ❌ FILTERED: Prerequisites not met")
                 continue
             
             # NEW: Check if course is available in current semester
@@ -892,11 +1089,18 @@ class SmartStudyPlanView(generics.GenericAPIView):
                     ]
                     # If NONE of the OR options are available, skip this course
                     if not any(opt in available_courses_this_semester for opt in or_options):
+                        debug_stats['not_available_this_semester'] += 1
+                        if is_debug_course:
+                            print(f"  ❌ FILTERED: Not available in {availability_term_code}")
                         continue  # Skip - none of the OR options are offered this semester
                 # Regular courses (non-OR)
                 elif course_code not in available_courses_this_semester:
                     # Also check if it's a placeholder (no code) - placeholders don't need availability check
                     if course_code and course_code != '' and course_code != 'GENED':
+                        debug_stats['not_available_this_semester'] += 1
+                        if is_debug_course:
+                            print(f"  ❌ FILTERED: Not available in {availability_term_code}")
+                            print(f"  Available courses: {len(available_courses_this_semester)}, Course code: {course_code}")
                         continue  # Skip this course, not offered this semester
             
             if prerequisites_met:
@@ -910,6 +1114,12 @@ class SmartStudyPlanView(generics.GenericAPIView):
                 # Get corequisites
                 coreq_list = list(course.corequisites_from.values_list('corequisite_course__code', flat=True))
                 
+                debug_stats['recommended'] += 1
+                if is_debug_course:
+                    print(f"  ✅ PASSED ALL FILTERS - Added to recommendations!")
+                    print(f"  Prerequisites: {prereq_list}")
+                    print(f"  Corequisites: {coreq_list}")
+                
                 recommended_courses.append({
                     'code': course.code,
                     'title': course.title,
@@ -921,8 +1131,22 @@ class SmartStudyPlanView(generics.GenericAPIView):
                     'course_obj': course  # Keep reference for dependency calculation
                 })
         
+        # Print debug statistics
+        print(f"[SMART PLAN] Filtering Results:")
+        print(f"  Total courses checked: {debug_stats['total_checked']}")
+        print(f"  Already completed: {debug_stats['already_completed']}")
+        print(f"  Already in progress: {debug_stats['already_in_progress']}")
+        print(f"  Placeholder fulfilled: {debug_stats['placeholder_fulfilled']}")
+        print(f"  Prerequisites not met: {debug_stats['prerequisites_not_met']}")
+        print(f"  Not available this semester: {debug_stats['not_available_this_semester']}")
+        print(f"  Passed all filters (recommended): {debug_stats['recommended']}")
+        
         # Determine if the current semester is Summer
         is_summer = 'summer' in semester_name.lower()
+        
+        # Determine student's position in flowchart
+        student_year, student_semester = self._determine_student_flowchart_position(target_user, completed_courses, in_progress_courses)
+        print(f"[SMART PLAN] Student flowchart position: {student_year}{student_semester}")
         
         # Apply smart prioritization
         prioritized_courses = self._prioritize_courses(
@@ -931,8 +1155,12 @@ class SmartStudyPlanView(generics.GenericAPIView):
             in_progress_courses,
             all_courses,
             is_summer=is_summer,
-            credit_limit=18
+            credit_limit=18,
+            student_year=student_year,
+            student_semester=student_semester
         )
+        
+        print(f"[SMART PLAN] After prioritization: {len(prioritized_courses)} courses (from {len(recommended_courses)} candidates)")
         
         # Remove course_obj from response (used only for sorting)
         for course in prioritized_courses:
@@ -945,12 +1173,19 @@ class SmartStudyPlanView(generics.GenericAPIView):
             'completed_count': len(completed_courses),
             'in_progress_count': len(in_progress_courses),
             'availability_checked': available_courses_this_semester is not None,
-            'available_courses_count': len(available_courses_this_semester) if available_courses_this_semester else 0
+            'available_courses_count': len(available_courses_this_semester) if available_courses_this_semester else 0,
+            'student_flowchart_position': f"{student_year}{student_semester}",  # e.g., "Y3S2"
+            'total_courses_checked': all_courses.count()
         })
     
-    def _check_prerequisites(self, course, completed_courses, in_progress_courses, total_completed_credits=0):
+    def _check_prerequisites(self, course, completed_courses, in_progress_courses, total_completed_credits=0, debug=False):
         """Check if all prerequisites for a course are met."""
         prerequisites = course.prerequisites.all()
+        
+        if debug:
+            print(f"  [PREREQ CHECK] Course: {course.code} - {course.title}")
+            print(f"  Total planning credits (completed + in-progress): {total_completed_credits}")
+            print(f"  Prerequisites found: {prerequisites.count()}")
         
         if not prerequisites:
             return True
@@ -958,6 +1193,9 @@ class SmartStudyPlanView(generics.GenericAPIView):
         # Iterate through CoursePrerequisite objects
         for prereq_obj in prerequisites:
             prereq_logic = prereq_obj.prerequisite_logic
+            
+            if debug:
+                print(f"  Prerequisite logic: {prereq_logic}")
             
             # prereq_logic can be a list of course codes or nested lists for OR logic
             if not prereq_logic:
@@ -972,6 +1210,7 @@ class SmartStudyPlanView(generics.GenericAPIView):
                     for group in prereq_logic:
                         # Check if this is a credit-hour requirement
                         group_credit_req_met = True
+                        missing_items = []
                         
                         # All items in this group must be satisfied
                         for item in group:
@@ -982,6 +1221,7 @@ class SmartStudyPlanView(generics.GenericAPIView):
                                     required_credits = int(credit_match.group(1))
                                     if total_completed_credits < required_credits:
                                         group_credit_req_met = False
+                                        missing_items.append(f"Need {required_credits} credits (have {total_completed_credits})")
                                         break
                                 else:
                                     # Regular course code
@@ -989,16 +1229,22 @@ class SmartStudyPlanView(generics.GenericAPIView):
                                     normalized_code = item.strip().upper().replace(' ', '')
                                     if normalized_code not in completed_courses and normalized_code not in in_progress_courses:
                                         group_credit_req_met = False
+                                        missing_items.append(item)
                                         break
                         
                         if group_credit_req_met:
                             group_satisfied = True
                             break
+                        elif debug:
+                            print(f"    Group {group} not satisfied: Missing {missing_items}")
                     
                     if not group_satisfied:
+                        if debug:
+                            print(f"  ❌ NO group satisfied - Prerequisites NOT MET")
                         return False
                 else:
                     # Simple list: ["CSCI 112", "MATH 114"] - all required
+                    missing_courses = []
                     for prereq_code in prereq_logic:
                         if isinstance(prereq_code, str):
                             # Check for credit-hour requirement
@@ -1006,19 +1252,29 @@ class SmartStudyPlanView(generics.GenericAPIView):
                             if credit_match:
                                 required_credits = int(credit_match.group(1))
                                 if total_completed_credits < required_credits:
+                                    if debug:
+                                        print(f"    ❌ Missing: Need {required_credits} credits (have {total_completed_credits})")
                                     return False
                             else:
                                 # Regular course code
                                 # Allow both completed AND in_progress courses to satisfy prerequisites
                                 normalized_code = prereq_code.strip().upper().replace(' ', '')
                                 if normalized_code not in completed_courses and normalized_code not in in_progress_courses:
-                                    return False
+                                    missing_courses.append(prereq_code)
+                    
+                    if missing_courses:
+                        if debug:
+                            print(f"  ❌ Missing required courses: {missing_courses}")
+                        return False
         
+        if debug:
+            print(f"  ✅ All prerequisites MET")
         return True
     
-    def _prioritize_courses(self, recommended_courses, completed_courses, in_progress_courses, all_courses, is_summer=False, credit_limit=18):
+    def _prioritize_courses(self, recommended_courses, completed_courses, in_progress_courses, all_courses, is_summer=False, credit_limit=18, student_year='Y1', student_semester='S1'):
         """
         Intelligently prioritize recommended courses based on:
+        - Student's current position in flowchart (prioritize current year/semester courses)
         - Semester/Year from schedule (earlier semesters first)
         - Summer: prioritize internships
         - Number of downstream courses each course unlocks
@@ -1050,7 +1306,7 @@ class SmartStudyPlanView(generics.GenericAPIView):
                     continue  # Skip placeholders for summer
                 
                 # Categorize internships vs other courses
-                if 'CSCI390' in course_code or 'CSCI391' in course_code or 'internship' in course_title:
+                if 'CSCI390' in course_code or 'CSCI391' in course_code or 'internship' in course_title or 'MENG491' in course_code or 'MENG390' in course_code:
                     internship_courses.append(course)
                 else:
                     other_specific_courses.append(course)
@@ -1076,18 +1332,42 @@ class SmartStudyPlanView(generics.GenericAPIView):
         
         # For Fall/Spring semesters: apply sophisticated prioritization
         
+        # Extract numeric year for comparison (Y3 -> 3)
+        student_year_num = int(student_year[1:]) if student_year and len(student_year) > 1 else 1
+        student_semester_num = int(student_semester[1:]) if student_semester and len(student_semester) > 1 else 1
+        
         # Step 1: Calculate priority score for each course
         for course in recommended_courses:
             score = 0
             
-            # Factor 1: Year/Semester from schedule (earlier = higher priority)
-            year_map = {'Y1': 400, 'Y2': 300, 'Y3': 200, 'Y4': 100}
-            semester_map = {'S1': 30, 'S2': 20, 'S3': 10}  # S3 = Summer (lowest priority)
-            
+            # Factor 1: Match student's current flowchart position (HIGHEST PRIORITY)
+            # Give massive boost to courses from the student's current year/semester OR EARLIER
             year = course.get('year', '')
             semester = course.get('semester', '')
             
-            score += year_map.get(year, 0)
+            # Extract numeric values
+            course_year_num = int(year[1:]) if year and len(year) > 1 else 0
+            course_semester_num = int(semester[1:]) if semester and len(semester) > 1 else 0
+            
+            if year == student_year and semester == student_semester:
+                # Courses from the student's EXACT current flowchart position get huge boost
+                score += 1000
+            elif year == student_year and course_semester_num <= student_semester_num:
+                # Same year, earlier or same semester - very high priority (catch-up courses)
+                score += 900
+            elif course_year_num < student_year_num:
+                # Earlier year courses (catch-up/makeup) - high priority
+                score += 800
+            elif year == student_year:
+                # Same year but later semester - medium priority
+                score += 500
+            elif year:
+                # Use base year priority (earlier years = higher)
+                year_map = {'Y1': 400, 'Y2': 300, 'Y3': 200, 'Y4': 100}
+                score += year_map.get(year, 0)
+            
+            # Add semester priority
+            semester_map = {'S1': 30, 'S2': 20, 'S3': 10}  # S3 = Summer (lowest priority)
             score += semester_map.get(semester, 0)
             
             # Factor 2: Course level (extract from code, e.g., CSCI 112 = 100-level = 10 points)
@@ -1290,6 +1570,8 @@ class DegreeProgressView(generics.RetrieveAPIView):
                     major_code = "CS"
                 elif "software engineering" in pn or pn == "se":
                     major_code = "SE"
+                elif "mechanical engineering" in pn or pn == "me":
+                    major_code = "ME"
             except Transcript.DoesNotExist:
                 pass
 
@@ -1323,9 +1605,11 @@ class DegreeProgressView(generics.RetrieveAPIView):
         except Transcript.DoesNotExist:
             pass  # no transcript → all bars show 0 earned
 
-        # ── Build earned-credits lookup from transcript ───────────────────────
-        # { normalised_code: credits_float }
+        # ── Build earned-credits lookups from transcript ──────────────────────
+        # earned_lookup   : { norm_code: credits }          – code-only index
+        # composite_lookup: { (norm_code, norm_title): credits } – code+title index
         earned_lookup = {}
+        composite_lookup = {}
         for row in course_rows:
             code = (row.get("course_code") or "").strip()
             if not code:
@@ -1337,11 +1621,63 @@ class DegreeProgressView(generics.RetrieveAPIView):
                 cr = float(row.get("credits") or 0)
             except (TypeError, ValueError):
                 cr = 0.0
-            earned_lookup[self._norm(code)] = cr
+            nc = self._norm(code)
+            title = (row.get("course_title") or row.get("title") or "").strip()
+            nt = self._norm(title)
+            earned_lookup[nc] = cr           # last entry wins on dup code
+            if nt:
+                composite_lookup[(nc, nt)] = cr
 
         # ── Helpers ───────────────────────────────────────────────────────────
+        def parse_course_list(lst):
+            """Parse a list of course entries into two sets.
+
+            Plain entry  ``"CSCI112"``        → added to *code_only* set.
+            Composite    ``"CSCI112|Title"``   → added to *composite* set as
+                         ``(norm_code, norm_title)`` tuple.
+
+            During matching, composite entries are checked first (more
+            specific); plain-code entries match any title.
+            """
+            code_only = set()
+            composite = set()
+            for entry in lst:
+                if not isinstance(entry, str):
+                    continue
+                if "|" in entry:
+                    code_part, title_part = entry.split("|", 1)
+                    composite.add((
+                        self._norm(code_part.strip()),
+                        self._norm(title_part.strip()),
+                    ))
+                else:
+                    code_only.add(self._norm(entry))
+            return code_only, composite
+
+        def collect_earned(code_only, composite_set):
+            """Return total credits earned for the given course sets.
+
+            Composite matches are evaluated first so that a ``CODE|Title``
+            entry claims that specific course before a plain-code entry
+            in another category can grab it by code alone.
+            ``assigned`` is updated in-place.
+            """
+            total = 0.0
+            # 1. Composite (code + title) matches
+            for (nc, nt), cr in composite_lookup.items():
+                if nc not in assigned and (nc, nt) in composite_set:
+                    total += cr
+                    assigned.add(nc)
+            # 2. Code-only matches
+            for nc, cr in earned_lookup.items():
+                if nc not in assigned and nc in code_only:
+                    total += cr
+                    assigned.add(nc)
+            return total
+
+        # Keep norm_list as a thin wrapper for places that need only a code set
         def norm_list(lst):
-            return {self._norm(c) for c in lst if isinstance(c, str)}
+            return {self._norm(c) for c in lst if isinstance(c, str) and "|" not in c}
 
         def pct(earned, required):
             if not required:
@@ -1357,39 +1693,20 @@ class DegreeProgressView(generics.RetrieveAPIView):
             cat_type = cat.get("type", "")
 
             if cat_type == "gen_ed":
-                course_set = norm_list(cat.get("courses", []))
-                earned = 0.0
-                for nc, cr in earned_lookup.items():
-                    if nc not in assigned and nc in course_set:
-                        earned += cr
-                        assigned.add(nc)
-                cat_earned[i] = earned
+                code_only, composite = parse_course_list(cat.get("courses", []))
+                cat_earned[i] = collect_earned(code_only, composite)
 
             elif cat_type == "school_req":
-                course_set = norm_list(cat.get("courses", []))
-                earned = 0.0
-                for nc, cr in earned_lookup.items():
-                    if nc not in assigned and nc in course_set:
-                        earned += cr
-                        assigned.add(nc)
-                cat_earned[i] = earned
+                code_only, composite = parse_course_list(cat.get("courses", []))
+                cat_earned[i] = collect_earned(code_only, composite)
 
             elif cat_type == "major_core":
-                core_set = norm_list(cat.get("courses", []))
-                tech_pool = norm_list(cat.get("tech_elective_pool", []))
+                core_code, core_comp = parse_course_list(cat.get("courses", []))
+                tech_code, tech_comp = parse_course_list(cat.get("tech_elective_pool", []))
                 tech_cap = float(cat.get("tech_elective_cap", 0))
 
-                core_earned = 0.0
-                for nc, cr in earned_lookup.items():
-                    if nc not in assigned and nc in core_set:
-                        core_earned += cr
-                        assigned.add(nc)
-
-                tech_earned = 0.0
-                for nc, cr in earned_lookup.items():
-                    if nc not in assigned and nc in tech_pool:
-                        tech_earned += cr
-                        assigned.add(nc)
+                core_earned = collect_earned(core_code, core_comp)
+                tech_earned = collect_earned(tech_code, tech_comp)
 
                 cat_earned[i] = core_earned + min(tech_earned, tech_cap)
 

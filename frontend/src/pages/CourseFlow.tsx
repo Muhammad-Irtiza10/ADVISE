@@ -73,7 +73,8 @@ const CourseFlow = () => {
   const MAJOR_NAMES: Record<string, string> = {
     "CS": "Computer Science (CS)",
     "CE": "Computer Engineering (CE)",
-    "SE": "Software Engineering (SE)"
+    "SE": "Software Engineering (SE)",
+    "ME": "Mechanical Engineering (ME)"
   };
   
   const cyRef = useRef<HTMLDivElement>(null);

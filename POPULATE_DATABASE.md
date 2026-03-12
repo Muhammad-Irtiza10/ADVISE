@@ -88,16 +88,18 @@ Follow the prompts. You will use this account to log in at `http://localhost:800
 python setup_programs.py
 ```
 
-Creates the three `Program` records that students select during registration:
+Creates the four `Program` records that students select during registration:
 - Computer Science (CS)
 - Computer Engineering (CE)
 - Software Engineering (SE)
+- Mechanical Engineering (ME)
 
 **Expected output:**
 ```
 Created: Computer Science
 Created: Computer Engineering
 Created: Software Engineering
+Created: Mechanical Engineering
 Programs setup complete!
 ```
 
@@ -130,17 +132,19 @@ python manage.py seed_degree_requirements
 ```
 
 This populates the degree progress bars on the Dashboard and Graduation Timeline.
-To update an already-seeded major:
+To seed or update a specific major:
 
 ```powershell
 python manage.py seed_degree_requirements --major CS --update
 python manage.py seed_degree_requirements --major CE --update
+python manage.py seed_degree_requirements --major ME --update
 ```
 
 **Expected output:**
 ```
 Created degree requirements for CS – Computer Science (127 cr)
 Created degree requirements for CE – Computer Engineering (132 cr)
+Created degree requirements for ME – Mechanical Engineering (134 cr)
 ```
 
 ---
@@ -295,6 +299,7 @@ python load_all_prereqs_coreqs.py
 ### Degree progress shows wrong numbers after catalog change
 Re-run:
 ```powershell
-python manage.py seed_degree_requirements --major CE --update
 python manage.py seed_degree_requirements --major CS --update
+python manage.py seed_degree_requirements --major CE --update
+python manage.py seed_degree_requirements --major ME --update
 ```
