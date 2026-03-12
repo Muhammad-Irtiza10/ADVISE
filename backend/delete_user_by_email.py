@@ -1,5 +1,6 @@
-# Script to delete a user (advisor) by email
+# Script to delete a user by email
 import os
+import sys
 import django
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'advise_project.settings')
@@ -7,7 +8,11 @@ django.setup()
 
 from accounts.models import User
 
-EMAIL = "rashid.ibrahim@aurak.ac.ae"
+if len(sys.argv) < 2:
+    print("Usage: python delete_user_by_email.py <email>")
+    sys.exit(1)
+
+EMAIL = sys.argv[1]
 
 try:
     user = User.objects.get(email=EMAIL)
