@@ -821,17 +821,17 @@ const ManagerDashboard = () => {
                   <div className="h-48">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={overview.stats.top_performers} margin={{ top: 0, right: 16, left: -20, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(220,38,38,0.08)" />
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(124,58,237,0.08)" />
                         <XAxis dataKey="name" tick={{ fill: "#94a3b8", fontSize: 11 }} tickLine={false} />
                         <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} tickLine={false} axisLine={false} />
                         <Tooltip
-                          contentStyle={{ background: "#1a0507", border: "1px solid rgba(220,38,38,0.3)", borderRadius: 8 }}
+                          contentStyle={{ background: "#1a0507", border: "1px solid rgba(124,58,237,0.3)", borderRadius: 8 }}
                           labelStyle={{ color: "#fff" }}
-                          itemStyle={{ color: "#f87171" }}
+                          itemStyle={{ color: "#a78bfa" }}
                         />
                         <Bar dataKey="count" radius={[4, 4, 0, 0]}>
                           {overview.stats.top_performers.map((_, i) => (
-                            <Cell key={i} fill={`rgba(220,38,38,${0.5 + i * 0.08})`} />
+                            <Cell key={i} fill={`rgba(124,58,237,${0.5 + i * 0.08})`} />
                           ))}
                         </Bar>
                       </BarChart>
@@ -891,11 +891,11 @@ const ManagerDashboard = () => {
                             data={overview.feedback_summary}
                             margin={{ top: 0, right: 16, left: -20, bottom: 0 }}
                           >
-                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(220,38,38,0.08)" />
+                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(124,58,237,0.08)" />
                             <XAxis dataKey="advisor_name" tick={{ fill: "#94a3b8", fontSize: 10 }} tickLine={false} />
                             <YAxis domain={[0, 5]} tick={{ fill: "#94a3b8", fontSize: 11 }} tickLine={false} axisLine={false} />
                             <Tooltip
-                              contentStyle={{ background: "#1a0507", border: "1px solid rgba(220,38,38,0.3)", borderRadius: 8 }}
+                              contentStyle={{ background: "#1a0507", border: "1px solid rgba(124,58,237,0.3)", borderRadius: 8 }}
                               labelStyle={{ color: "#fff" }}
                               itemStyle={{ color: "#fbbf24" }}
                               formatter={(v: number) => [`${v} / 5`, "Avg Rating"]}
