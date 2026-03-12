@@ -1347,9 +1347,11 @@ class DegreeProgressView(generics.RetrieveAPIView):
         except Transcript.DoesNotExist:
             pass  # no transcript → all bars show 0 earned
 
-        # ── Build earned-credits lookup from transcript ───────────────────────
-        # { normalised_code: credits_float }
+        # ── Build earned-credits lookups from transcript ──────────────────────
+        # earned_lookup   : { norm_code: credits }          – code-only index
+        # composite_lookup: { (norm_code, norm_title): credits } – code+title index
         earned_lookup = {}
+        composite_lookup = {}
         for row in course_rows:
             code = (row.get("course_code") or "").strip()
             if not code:
@@ -1361,11 +1363,63 @@ class DegreeProgressView(generics.RetrieveAPIView):
                 cr = float(row.get("credits") or 0)
             except (TypeError, ValueError):
                 cr = 0.0
-            earned_lookup[self._norm(code)] = cr
+            nc = self._norm(code)
+            title = (row.get("course_title") or row.get("title") or "").strip()
+            nt = self._norm(title)
+            earned_lookup[nc] = cr           # last entry wins on dup code
+            if nt:
+                composite_lookup[(nc, nt)] = cr
 
         # ── Helpers ───────────────────────────────────────────────────────────
+        def parse_course_list(lst):
+            """Parse a list of course entries into two sets.
+
+            Plain entry  ``"CSCI112"``        → added to *code_only* set.
+            Composite    ``"CSCI112|Title"``   → added to *composite* set as
+                         ``(norm_code, norm_title)`` tuple.
+
+            During matching, composite entries are checked first (more
+            specific); plain-code entries match any title.
+            """
+            code_only = set()
+            composite = set()
+            for entry in lst:
+                if not isinstance(entry, str):
+                    continue
+                if "|" in entry:
+                    code_part, title_part = entry.split("|", 1)
+                    composite.add((
+                        self._norm(code_part.strip()),
+                        self._norm(title_part.strip()),
+                    ))
+                else:
+                    code_only.add(self._norm(entry))
+            return code_only, composite
+
+        def collect_earned(code_only, composite_set):
+            """Return total credits earned for the given course sets.
+
+            Composite matches are evaluated first so that a ``CODE|Title``
+            entry claims that specific course before a plain-code entry
+            in another category can grab it by code alone.
+            ``assigned`` is updated in-place.
+            """
+            total = 0.0
+            # 1. Composite (code + title) matches
+            for (nc, nt), cr in composite_lookup.items():
+                if nc not in assigned and (nc, nt) in composite_set:
+                    total += cr
+                    assigned.add(nc)
+            # 2. Code-only matches
+            for nc, cr in earned_lookup.items():
+                if nc not in assigned and nc in code_only:
+                    total += cr
+                    assigned.add(nc)
+            return total
+
+        # Keep norm_list as a thin wrapper for places that need only a code set
         def norm_list(lst):
-            return {self._norm(c) for c in lst if isinstance(c, str)}
+            return {self._norm(c) for c in lst if isinstance(c, str) and "|" not in c}
 
         def pct(earned, required):
             if not required:
@@ -1381,39 +1435,20 @@ class DegreeProgressView(generics.RetrieveAPIView):
             cat_type = cat.get("type", "")
 
             if cat_type == "gen_ed":
-                course_set = norm_list(cat.get("courses", []))
-                earned = 0.0
-                for nc, cr in earned_lookup.items():
-                    if nc not in assigned and nc in course_set:
-                        earned += cr
-                        assigned.add(nc)
-                cat_earned[i] = earned
+                code_only, composite = parse_course_list(cat.get("courses", []))
+                cat_earned[i] = collect_earned(code_only, composite)
 
             elif cat_type == "school_req":
-                course_set = norm_list(cat.get("courses", []))
-                earned = 0.0
-                for nc, cr in earned_lookup.items():
-                    if nc not in assigned and nc in course_set:
-                        earned += cr
-                        assigned.add(nc)
-                cat_earned[i] = earned
+                code_only, composite = parse_course_list(cat.get("courses", []))
+                cat_earned[i] = collect_earned(code_only, composite)
 
             elif cat_type == "major_core":
-                core_set = norm_list(cat.get("courses", []))
-                tech_pool = norm_list(cat.get("tech_elective_pool", []))
+                core_code, core_comp = parse_course_list(cat.get("courses", []))
+                tech_code, tech_comp = parse_course_list(cat.get("tech_elective_pool", []))
                 tech_cap = float(cat.get("tech_elective_cap", 0))
 
-                core_earned = 0.0
-                for nc, cr in earned_lookup.items():
-                    if nc not in assigned and nc in core_set:
-                        core_earned += cr
-                        assigned.add(nc)
-
-                tech_earned = 0.0
-                for nc, cr in earned_lookup.items():
-                    if nc not in assigned and nc in tech_pool:
-                        tech_earned += cr
-                        assigned.add(nc)
+                core_earned = collect_earned(core_code, core_comp)
+                tech_earned = collect_earned(tech_code, tech_comp)
 
                 cat_earned[i] = core_earned + min(tech_earned, tech_cap)
 
