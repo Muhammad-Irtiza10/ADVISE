@@ -418,6 +418,7 @@ def cancel_appointment(request, appointment_id):
 
     appointment.status = 'cancelled'
     appointment.rejection_reason = reason
+    appointment.cancelled_by = 'student'
     appointment.save()
 
     try:
@@ -1015,6 +1016,7 @@ def advisor_cancel_appointment(request, appointment_id):
     reason = request.data.get('reason', 'Cancelled by advisor')
     appointment.status = 'cancelled'
     appointment.rejection_reason = f"Advisor Cancelled: {reason}"
+    appointment.cancelled_by = 'advisor'
     appointment.save()
     
     # Send cancellation notification

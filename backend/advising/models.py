@@ -64,6 +64,7 @@ class Appointment(models.Model):
     # System tracking
     reminder_sent = models.BooleanField(default=False)
     booked_by = models.CharField(max_length=100, default="Student Portal")  # Or "Advisor Portal", "Copilot Agent"
+    cancelled_by = models.CharField(max_length=20, blank=True, null=True, choices=[('student', 'Student'), ('advisor', 'Advisor')])  # Who cancelled
     calendar_uid = models.CharField(max_length=200, blank=True, null=True, unique=True)  # ICS UID
     
     created_at = models.DateTimeField(auto_now_add=True)

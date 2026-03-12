@@ -294,8 +294,8 @@ def manager_reports_student_pdf(request):
     total             = apts.count()
     completed         = apts.filter(status="completed").count()
     attendance_rate   = round(completed / total * 100, 1) if total > 0 else 0.0
-    student_cancels   = apts.filter(status="cancelled", booked_by="Student Portal").count()
-    advisor_cancels   = apts.filter(status="cancelled", booked_by="Advisor Portal").count()
+    student_cancels   = apts.filter(status="cancelled", cancelled_by="student").count()
+    advisor_cancels   = apts.filter(status="cancelled", cancelled_by="advisor").count()
 
     top_advisors = (
         apts.values("advisor__user__first_name", "advisor__user__last_name")
