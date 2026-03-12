@@ -57,7 +57,7 @@ class Course(models.Model):
         related_name='courses',
     )
 
-    code = models.CharField(max_length=20, blank=True, db_index=True)  # Removed unique=True to allow duplicate codes (GEN ED, etc.)
+    code = models.CharField(max_length=50, blank=True, db_index=True)  # Removed unique=True to allow duplicate codes (GEN ED, etc.)
     title = models.CharField(max_length=255)
     credits = models.IntegerField(default=3)
     description = models.TextField(blank=True)
