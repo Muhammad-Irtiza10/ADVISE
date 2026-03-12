@@ -1,0 +1,178 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                     QUICK REFERENCE: Adding New Majors                     ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+📝 STEP 1: Edit Configuration (backend/assign_course_programs.py)
+─────────────────────────────────────────────────────────────────────────────
+
+Find the PROGRAM_MAPPING section and add your program:
+
+    PROGRAM_MAPPING = {
+        # ✨ ADD YOUR NEW MAJOR HERE ✨
+        'YOUR_CODE': {
+            'name': 'Your Program Name',
+            'prefixes': ['PREFIX1', 'PREFIX2'],
+        },
+        # ... (other programs) ...
+    }
+
+
+🚀 STEP 2: Run Assignment Script
+─────────────────────────────────────────────────────────────────────────────
+
+    cd backend
+    python assign_course_programs.py
+
+
+✅ DONE! Your program is now active.
+─────────────────────────────────────────────────────────────────────────────
+
+
+═════════════════════════════════════════════════════════════════════════════
+                                  EXAMPLES
+═════════════════════════════════════════════════════════════════════════════
+
+Example 1: Business Administration
+───────────────────────────────────
+'BA': {
+    'name': 'Business Administration',
+    'prefixes': ['BADM', 'BUSN', 'MGMT'],
+},
+
+Example 2: Psychology
+─────────────────────
+'PSY': {
+    'name': 'Psychology',
+    'prefixes': ['PSYC'],
+},
+
+Example 3: Multiple Engineering Disciplines
+───────────────────────────────────────────
+'AE': {
+    'name': 'Aerospace Engineering',
+    'prefixes': ['AERO', 'ASEN'],
+},
+'IE': {
+    'name': 'Industrial Engineering',
+    'prefixes': ['INEN', 'INDU'],
+},
+
+
+═════════════════════════════════════════════════════════════════════════════
+                           WHAT EACH FIELD MEANS
+═════════════════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ 'YOUR_CODE': {                                                          │
+│     ↑                                                                    │
+│     └── Short program identifier (2-10 chars)                           │
+│         Used internally in database                                     │
+│         Examples: CS, CE, BA, PSY, EE, ME                               │
+│                                                                          │
+│     'name': 'Full Program Name',                                        │
+│              ↑                                                           │
+│              └── Display name shown to students                         │
+│                  Examples: "Computer Science", "Psychology"             │
+│                                                                          │
+│     'prefixes': ['PREFIX1', 'PREFIX2'],                                 │
+│                  ↑                                                       │
+│                  └── Course code prefixes that belong to this major     │
+│                      Examples: ['CSCI', 'CSAI'], ['PSYC'], ['EEEN']    │
+│ }                                                                        │
+└─────────────────────────────────────────────────────────────────────────┘
+
+
+═════════════════════════════════════════════════════════════════════════════
+                         CURRENTLY SUPPORTED (8)
+═════════════════════════════════════════════════════════════════════════════
+
+ CODE       │ PROGRAM NAME                 │ PREFIXES          │ COURSES
+────────────┼──────────────────────────────┼───────────────────┼─────────
+ CS         │ Computer Science             │ CSCI, CSAI        │ 18
+ CE         │ Computer Engineering         │ CENG, CMPE        │ 4
+ SE         │ Software Engineering         │ SWEN              │ 0
+ EE         │ Electrical Engineering       │ EEEN, ELEC        │ 2
+ ME         │ Mechanical Engineering       │ MEEN, MECH        │ 0
+ CE_CIVIL   │ Civil Engineering            │ CVEN, CIVL        │ 0
+ BIO        │ Biology                      │ BIOL              │ 0
+ CHEM       │ Chemistry                    │ CHEM              │ 0
+────────────┴──────────────────────────────┴───────────────────┴─────────
+ SHARED     │ All Programs                 │ MATH, PHYS, ENGL  │ 19
+
+
+═════════════════════════════════════════════════════════════════════════════
+                          HOW IT WORKS (SIMPLIFIED)
+═════════════════════════════════════════════════════════════════════════════
+
+   WITHOUT MINOR:                      WITH MINOR:
+   ┌─────────────────┐                 ┌─────────────────┐
+   │  Student Login  │                 │  Student Login  │
+   │  Program: CS    │                 │  Major: CS      │
+   └────────┬────────┘                 │  Minor: EE      │
+            │                           └────────┬────────┘
+            ▼                                    │
+   ┌─────────────────────────┐                  ▼
+   │  Shows:                 │         ┌─────────────────────────┐
+   │  - CS courses           │         │  Shows:                 │
+   │  - Shared courses       │         │  - CS courses           │
+   └─────────────────────────┘         │  - EE courses           │◄─ EXTRA!
+                                       │  - Shared courses       │
+                                       └─────────────────────────┘
+
+    ┌─────────────────────────────────────┐
+    │  Smart Plan Generator Checks:       │
+    │  - CS courses (CSCI*, CSAI*)        │◄─── FROM YOUR CONFIG
+    │  - EE courses (EEEN*, ELEC*)    ◄───┼─── IF STUDENT HAS MINOR
+    │  - Shared courses (MATH*, PHYS*)    │
+    └────────┬────────────────────────────┘
+             │
+             ▼
+    ┌─────────────────────────────────────┐
+    │  Shows ONLY relevant courses:       │
+    │  ✓ CSCI 211 - OOP (major)           │
+    │  ✓ EEEN 331 - Digital Design (minor)│◄─── NEW!
+    │  ✓ MATH 113 - Calculus I (shared)   │
+    │  ✗ CENG 335 - Comp Arch (Hidden)    │◄─── CE student's course
+    └─────────────────────────────────────┘
+
+
+═════════════════════════════════════════════════════════════════════════════
+                                  BENEFITS
+═════════════════════════════════════════════════════════════════════════════
+
+ ✅ SCALABLE       - Add unlimited majors by editing one config
+ ✅ ZERO CODE       - No changes to views, models, or business logic
+ ✅ AUTO-FILTERING  - Students automatically see only their courses
+ ✅ MAINTAINABLE    - Single source of truth for all mappings
+ ✅ FLEXIBLE        - One major can have multiple course prefixes
+ ✅ SIMPLE          - 3 lines to add a new major
+ ✅ MINORS SUPPORT  - Students can have major + minor (optional)
+
+
+═════════════════════════════════════════════════════════════════════════════
+                            💡 MINORS FEATURE
+🎓 Minors Guide: backend/MAJORS_WITH_MINORS.md
+🔧 Configuration File: backend/assign_course_programs.py
+💻 View Implementation: backend/graduation/views.py (line 623-645
+Students can now have BOTH a major and an optional minor!
+
+Example: CS major with EE minor
+   Sees: CS courses + EE courses + Shared courses
+   
+How to set a minor:
+   1. Django Admin → Users → Select student
+   2. Set "Program" (major) and "Minor" fields
+   3. Save
+   
+Any program can be used as a minor - no separate configuration needed!
+
+📘 Full details: backend/MAJORS_WITH_MINORS.md
+
+
+═════════════════════════════════════════════════════════════════════════════
+
+📚 Full Documentation: backend/ADDING_MAJORS.md
+🔧 Configuration File: backend/assign_course_programs.py
+💻 View Implementation: backend/graduation/views.py (line 623-636)
+
+═════════════════════════════════════════════════════════════════════════════
