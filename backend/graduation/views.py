@@ -77,6 +77,8 @@ class SemesterTimelineView(generics.RetrieveAPIView):
                     major_code = 'CS'
                 elif 'software engineering' in pn:
                     major_code = 'SE'
+                elif 'mechanical engineering' in pn:
+                    major_code = 'ME'
             if major_code:
                 acad_year = target_user.get_academic_year()
                 if acad_year:
@@ -326,16 +328,34 @@ class SemesterTimelineView(generics.RetrieveAPIView):
                 elif course['status'] == 'in_progress':
                     total_in_progress_credits += course['credits']
         
-        # Get total required credits from user's program
-        # Default to 132 for CS/CE programs (standard requirement)
-        total_required_credits = 132
+        # Get total required credits — look up DegreeRequirements in DB first
+        # (works automatically for every current and future major).
+        # Falls back to hardcoded values only if the record hasn't been seeded yet.
+        total_required_credits = 132  # ultimate fallback
         program_name = meta.get('program', '')
-        
-        # Adjust based on program if needed
-        if 'computer science' in program_name.lower() or 'cs' in program_name.lower():
-            total_required_credits = 127  # CS specific
-        elif 'computer engineering' in program_name.lower() or 'ce' in program_name.lower():
-            total_required_credits = 132  # CE specific
+
+        # Resolve major code: prefer the user's registered program, else infer from transcript
+        _req_major_code = getattr(getattr(target_user, 'program', None), 'code', None)
+        if not _req_major_code:
+            pn = program_name.lower()
+            if 'mechanical engineering' in pn:
+                _req_major_code = 'ME'
+            elif 'computer engineering' in pn:
+                _req_major_code = 'CE'
+            elif 'software engineering' in pn:
+                _req_major_code = 'SE'
+            elif 'computer science' in pn:
+                _req_major_code = 'CS'
+
+        if _req_major_code:
+            try:
+                total_required_credits = DegreeRequirements.objects.get(
+                    major=_req_major_code
+                ).total_credits_required
+            except DegreeRequirements.DoesNotExist:
+                # Seed not yet run for this major — use known defaults
+                _fallback = {'CS': 127, 'CE': 132, 'SE': 132, 'ME': 134}
+                total_required_credits = _fallback.get(_req_major_code, 132)
         
         # Calculate remaining credits
         remaining_credits = max(0, total_required_credits - total_completed_credits - total_in_progress_credits)
@@ -437,12 +457,14 @@ class SemesterTimelineView(generics.RetrieveAPIView):
                 cat = self._classify_course_code(sc.code)
                 req[cat] += sc.credits
         else:
-            # Fallback: CS 127 / CE 132 split
+            # Fallback credit splits when no schedule is loaded
             pn = program_name.lower()
             if 'computer science' in pn or (' cs' in pn and 'engineering' not in pn):
-                req = {'gen_ed': 25, 'soe': 26, 'major': 76}
+                req = {'gen_ed': 25, 'soe': 26, 'major': 76}   # CS 127 cr
+            elif 'mechanical engineering' in pn or pn == 'me':
+                req = {'gen_ed': 32, 'soe': 32, 'major': 70}   # ME 134 cr
             else:
-                req = {'gen_ed': 25, 'soe': 26, 'major': 81}
+                req = {'gen_ed': 25, 'soe': 26, 'major': 81}   # CE/SE 132 cr
 
         # ── Accumulate student transcript credits per category ─────────────────
         totals = {
@@ -1290,6 +1312,8 @@ class DegreeProgressView(generics.RetrieveAPIView):
                     major_code = "CS"
                 elif "software engineering" in pn or pn == "se":
                     major_code = "SE"
+                elif "mechanical engineering" in pn or pn == "me":
+                    major_code = "ME"
             except Transcript.DoesNotExist:
                 pass
 
