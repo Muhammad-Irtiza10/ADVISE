@@ -13,9 +13,10 @@ from accounts.models import Program
 
 # Create programs
 programs = [
-    {'code': 'CS', 'name': 'Computer Science'},
-    {'code': 'CE', 'name': 'Computer Engineering'},
-    {'code': 'SE', 'name': 'Software Engineering'},
+    {'code': 'CS',   'name': 'Computer Science'},
+    {'code': 'CE',   'name': 'Computer Engineering'},
+    {'code': 'SE',   'name': 'Software Engineering'},
+    {'code': 'ME',  'name': 'Mechanical Engineering'},
 ]
 
 for prog_data in programs:

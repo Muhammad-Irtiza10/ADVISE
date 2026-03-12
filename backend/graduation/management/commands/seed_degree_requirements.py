@@ -3,11 +3,12 @@ Management command to seed DegreeRequirements data from the AURAK catalog.
 
 Run:
     python manage.py seed_degree_requirements
-    python manage.py seed_degree_requirements --major CS   # only CS
-    python manage.py seed_degree_requirements --major CE   # only CE
-    python manage.py seed_degree_requirements --update     # overwrite existing
+    python manage.py seed_degree_requirements --major CS     # only CS
+    python manage.py seed_degree_requirements --major CE     # only CE
+    python manage.py seed_degree_requirements --major ME     # only ME
+    python manage.py seed_degree_requirements --update       # overwrite existing
 
-Currently seeded majors: CS, CE
+Currently seeded majors: CS, CE, ME
 """
 
 from django.core.management.base import BaseCommand
@@ -222,10 +223,113 @@ CE_DATA = dict(
     ],
 )
 
+# ── MENG – Mechanical Engineering ────────────────────────────────────────────
+MENG_DATA = dict(
+    major="ME",
+    major_display="Mechanical Engineering",
+    total_credits_required=134,
+    categories=[
+        {
+            # 1 – University General Education Requirements – 32 credits
+            "label": "University General Education Requirements",
+            "type": "gen_ed",
+            "required_credits": 32,
+            "courses": [
+                "ARAB 101", "ARAB 110",   # Arabic Language and Culture (OR)              (3)
+                "ENGL 101",               # Composition (Writing Intensive)                (3)
+                "CSCI 112",               # Introduction to Computer Programming           (3)
+                "CSCI 113",               # Introduction to Computer Programming Lab       (1)
+                "UNIV 100",               # University First-Year Transition               (1)
+                "UNIV 200",               # Innovation, Entrepreneurship & Sustainability  (3)
+                "PHIL 100", "ENGL 200",   # Critical Thinking / Advanced Composition (OR)  (3)
+                "MEST 100",               # Introduction to Islam in World Culture          (3)
+                "ECON 103",               # Principles of Microeconomics                   (3)
+                "UAES 200",               # Survey of United Arab Emirates Studies         (3)
+                "MATH 113",               # Calculus I                                     (3)
+                "CHEM 211",               # General Chemistry I                            (3)
+            ],
+        },
+        {
+            # 2 – School of Engineering Requirements – 32 credits
+            "label": "School of Engineering Requirements",
+            "type": "school_req",
+            "required_credits": 32,
+            "courses": [
+                "ENGR 107",   # Introduction to Engineering                  (2)
+                "PHYS 110",   # University Physics I                         (3)
+                "PHYS 111",   # University Physics I Lab                     (1)
+                "MATH 114",   # Calculus II                                  (3)
+                "MATH 213",   # Calculus III                                 (3)
+                "MATH 214",   # Elementary Differential Equations            (3)
+                "MATH 203",   # Linear Algebra                               (3)
+                "PHYS 220",   # University Physics II                        (3)
+                "PHYS 221",   # University Physics II Lab                    (1)
+                "ENGR 210",   # Sustainability in Engineering                (2)
+                "ENGR 450",   # Engineering Seminar                          (1)
+                "ENGR 390",   # Internship I                                 (3)
+                "ENGR 391",   # Internship II                                (3)
+                "CHEM 212",   # General Chemistry I Lab                      (1)
+            ],
+        },
+        {
+            # 3 – MENG Program Requirements – 70 credits (Core 64 + Tech Electives 6)
+            "label": "MENG Program Requirements",
+            "type": "major_core",
+            "required_credits": 70,
+            "courses": [
+                # Core Courses (64 cr)
+                "CIEN 211",   # Statics                                      (3)
+                "CIEN 212",   # Mechanics of Materials                       (3)
+                "CIEN 251",   # Fluid Mechanics                              (3)
+                "CIEN 301",   # Numerical Analysis                           (3)
+                "EEEN 280",   # Electric Circuits Analysis I                 (3)
+                "EEEN 281",   # Electric Circuits Analysis I Lab             (1)
+                "MENG 241",   # Engineering Materials                        (3)
+                "MENG 242",   # Engineering Materials Lab                    (1)
+                "ENGR 200",   # Engineering Statistics                       (3)
+                "MENG 311",   # Manufacturing Processes                      (3)
+                "MENG 313",   # Manufacturing Processes Lab                  (1)
+                "MENG 201",   # Mechanical Engineering Drawing               (3)
+                "MENG 211",   # Thermodynamics I                             (3)
+                "MENG 212",   # Thermodynamics II                            (3)
+                "MENG 221",   # Dynamics                                     (3)
+                "MENG 231",   # Engineering Measurements                     (2)
+                "MENG 321",   # Vibration and Control                        (3)
+                "MENG 342",   # Fluid Mechanics Lab                          (1)
+                "MENG 361",   # Heat Transfer                                (3)
+                "MENG 362",   # Thermal Sciences Lab                         (1)
+                "MENG 421",   # Theory of Machines                           (3)
+                "MENG 451",   # Mechanical Design I                          (3)
+                "MENG 452",   # Mechanical Design II                         (3)
+                "MENG 491",   # Senior Design Project I                      (2)
+                "MENG 492",   # Senior Design Project II                     (4)
+            ],
+            "tech_elective_pool": [
+                # Students pick 6 credits from this pool
+                "MENG 431",   # Internal Combustion Engines                  (3)
+                "MENG 441",   # Turbo Machinery                              (3)
+                "MENG 453",   # Computer Aided Design                        (3)
+                "MENG 455",   # Finite Elements in Machine Design            (3)
+                "MENG 461",   # HVAC and Refrigeration Systems               (3)
+                "MENG 462",   # Design of Thermal System                     (3)
+                "MENG 463",   # Energy Conversion and Management             (3)
+                "MENG 493",   # Special Topics in Mechanical Engineering     (3)
+                "ENGR 321",   # Engineering Economy                          (3)
+                "ENGR 399",   # Undergraduate Research Project               (3)
+                "EEEN 426",   # Renewable Energy Systems                     (3)
+                "EEEN 451",   # Control Theory                               (3)
+            ],
+            "tech_elective_cap": 6,
+        },
+    ],
+)
+
+
 # ── Registry ─────────────────────────────────────────────────────────────────
 ALL_MAJORS = {
     "CS": CS_DATA,
     "CE": CE_DATA,
+    "ME": MENG_DATA,
     # Add SE here when catalog data is available
 }
 

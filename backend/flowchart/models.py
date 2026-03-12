@@ -17,6 +17,8 @@ class Schedule(models.Model):
     MAJOR_CHOICES = [
         ('CS', 'Computer Science'),
         ('CE', 'Computer Engineering'),
+        ('SE', 'Software Engineering'),
+        ('ME', 'Mechanical Engineering'),
     ]
     
     academic_year = models.CharField(

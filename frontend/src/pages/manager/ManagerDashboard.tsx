@@ -1956,6 +1956,8 @@ const ManagerDashboard = () => {
                     <SelectContent>
                       <SelectItem value="CS">Computer Science</SelectItem>
                       <SelectItem value="CE">Computer Engineering</SelectItem>
+                      <SelectItem value="SE">Software Engineering</SelectItem>
+                      <SelectItem value="ME">Mechanical Engineering</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
