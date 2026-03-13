@@ -235,14 +235,32 @@ def get_flowchart_data(request):
             # Advisor has manually selected a major
             major = major_override
             print(f"[FLOWCHART DEBUG] Using advisor-selected major override: {major}")
-        elif not target_user.program:
-            print(f"[FLOWCHART ERROR] User {target_user.student_id} has no program assigned")
-            return Response(
-                {'error': 'User has no program assigned. Please update your profile.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        else:
+        elif target_user.program:
             major = target_user.program.code  # CS, CE, SE
+        else:
+            # Fallback to transcript program logic
+            from transcript.models import Transcript
+            major = None
+            try:
+                transcript_obj = Transcript.objects.get(user=target_user)
+                pn = (getattr(transcript_obj, 'program_name', '') or '').lower()
+                if 'computer science' in pn:
+                    major = 'CS'
+                elif 'computer engineering' in pn:
+                    major = 'CE'
+                elif 'mechanical engineering' in pn:
+                    major = 'ME'
+                elif 'software engineering' in pn:
+                    major = 'SE'
+            except Transcript.DoesNotExist:
+                pass
+
+            if not major:
+                print(f"[FLOWCHART ERROR] User {target_user.student_id} has no program assigned")
+                return Response(
+                    {'error': 'User has no program assigned. Please update your profile.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
         
         print(f"[FLOWCHART DEBUG] User: {target_user.student_id}, Major: {major}")
         
@@ -371,15 +389,52 @@ def get_flowchart_data(request):
                         'corequisites': []
                     })
         
+        # Load saved course mappings from transcript model
+        saved_mappings = {}
+        if transcript:
+            saved_mappings = transcript.course_mappings or {}
+
+        def is_placeholder(c):
+            code = (c.get('code') or '').strip().lower()
+            title = (c.get('title') or '').strip().lower()
+            if not code: return True
+            if code == 'gen ed': return True
+            if title.startswith('free elective'): return True
+            if title.startswith('technical elective'): return True
+            return False
+
+        placeholder_counter = {}
+
         # Update each course with status and grade from transcript (positions unchanged from schedule)
-        for c in courses_data:
+        for i, c in enumerate(courses_data):
+            if 'status' not in c:
+                c['status'] = 'pending'
+                
             course_code = c['code']
             
-            # Check for status (with OR logic like app.py line 900-920)
+            # 1. Handle placeholders with saved mappings
+            if is_placeholder(c):
+                # Mimic frontend's uniqueId generation for placeholders
+                p_code = c.get('code') or c.get('title') or f"unknown-{i}"
+                count = placeholder_counter.get(p_code, 0)
+                placeholder_counter[p_code] = count + 1
+                unique_id = f"{p_code}-{count}" if count > 0 else p_code
+                
+                mapped_transcript_code = saved_mappings.get(unique_id)
+                if mapped_transcript_code:
+                    m_status = status_mapping.get(mapped_transcript_code)
+                    if m_status:
+                        c['status'] = m_status
+                        c['grade'] = grade_mapping.get(mapped_transcript_code, '')
+                        if f"(Mapped:" not in c.get('title', ''):
+                            c['title'] = c.get('title', '') + f" (Mapped: {mapped_transcript_code})"
+                        continue
+            
+            # 2. Check for standard status (with OR logic like app.py)
             s = status_mapping.get(course_code)
             
             # If no direct match, check if the code contains " or " or " OR " (e.g., "ARAB 101 OR ARAB 110")
-            if not s and (" or " in course_code.lower() or " OR " in course_code):
+            if not s and course_code and (" or " in course_code.lower() or " OR " in course_code):
                 # Split by "or" or "OR" and check each alternative
                 alternatives = re.split(r'\s+or\s+', course_code, flags=re.IGNORECASE)
                 alternatives = [alt.strip().upper() for alt in alternatives]
@@ -400,7 +455,7 @@ def get_flowchart_data(request):
             # Check for grade (with OR logic)
             grade = grade_mapping.get(course_code)
             
-            if not grade and (" or " in course_code.lower() or " OR " in course_code):
+            if not grade and course_code and (" or " in course_code.lower() or " OR " in course_code):
                 alternatives = re.split(r'\s+or\s+', course_code, flags=re.IGNORECASE)
                 alternatives = [alt.strip().upper() for alt in alternatives]
                 
@@ -411,11 +466,6 @@ def get_flowchart_data(request):
             
             if grade:
                 c['grade'] = grade
-        
-        # Load saved course mappings from transcript model
-        saved_mappings = {}
-        if transcript:
-            saved_mappings = transcript.course_mappings or {}
         
         # Fetch required total credits from DegreeRequirements for this major
         try:

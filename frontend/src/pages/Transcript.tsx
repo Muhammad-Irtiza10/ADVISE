@@ -134,7 +134,15 @@ const Transcript = () => {
   const fetchFlowchartData = async () => {
     try {
       const token = localStorage.getItem("access_token");
-      const response = await axios.get(`${API_BASE_URL}/flowchart/`, {
+      const userType = localStorage.getItem("user_type");
+      const currentStudentId = localStorage.getItem("current_student_id");
+      
+      // Build query params for advisor
+      const queryParams = (userType === 'advisor' && currentStudentId) 
+        ? `?student_id=${currentStudentId}` 
+        : '';
+        
+      const response = await axios.get(`${API_BASE_URL}/flowchart/${queryParams}`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },

@@ -142,11 +142,15 @@ def login_user(request):
     except Advisor.DoesNotExist:
         is_advisor = False
     
-    # Update user type based on Advisor profile existence
-    # Never override a manager's user_type
-    if user.user_type == 'manager':
+    # Update user type based on Advisor profile existence, but don't demote staff/superusers or existing explicit roles unnecessarily
+    if user.is_superuser or user.is_staff:
+        # Recover superusers that were previously bugged down to 'student'
+        if user.user_type not in ['advisor', 'manager']:
+            user.user_type = 'advisor'
+        user.is_advisor = True
+    elif user.user_type == 'manager':
         pass  # Keep as manager
-    elif is_advisor:
+    elif is_advisor or user.user_type == 'advisor':
         user.is_advisor = True
         user.user_type = 'advisor'
     else:
@@ -168,6 +172,58 @@ def login_user(request):
         'access': str(refresh.access_token),
         'user': UserSerializer(user).data
     }, status=status.HTTP_200_OK)
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def request_password_reset(request):
+    """Send OTP for password reset"""
+    email = request.data.get('email')
+    if not email:
+        return Response({'message': 'Email is required'}, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        user = User.objects.get(email=email)
+        otp = user.generate_otp()
+        
+        send_mail(
+            subject='ADVISE - Password Reset Code',
+            message=f'Your password reset code is: {otp}\n\nThis code will expire in 10 minutes.\nIf you did not request this, please ignore this email.',
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[user.email],
+            fail_silently=False,
+        )
+        return Response({'message': 'If the email exists, a reset code has been sent.'}, status=status.HTTP_200_OK)
+    except User.DoesNotExist:
+        # Avoid email enumeration
+        return Response({'message': 'If the email exists, a reset code has been sent.'}, status=status.HTTP_200_OK)
+    except Exception as e:
+        return Response({'message': 'Failed to send email. Please try again later.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def reset_password(request):
+    """Verify OTP and reset password"""
+    email = request.data.get('email')
+    otp = request.data.get('otp')
+    new_password = request.data.get('new_password')
+    
+    if not all([email, otp, new_password]):
+        return Response(
+            {'message': 'Email, OTP, and new password are required'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+        
+    try:
+        user = User.objects.get(email=email)
+        
+        if user.verify_otp(otp):
+            user.set_password(new_password)
+            user.save()
+            return Response({'message': 'Password has been reset successfully.'}, status=status.HTTP_200_OK)
+        else:
+            return Response({'message': 'Invalid or expired OTP'}, status=status.HTTP_400_BAD_REQUEST)
+    except User.DoesNotExist:
+        return Response({'message': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
 
 @api_view(['GET'])
 @permission_classes([AllowAny])

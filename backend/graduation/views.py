@@ -105,7 +105,7 @@ class SemesterTimelineView(generics.RetrieveAPIView):
         
         # Parse enrolled term to get academic year
         admitted_term = meta.get('admitted', '')
-        enrolled_year = self._parse_academic_year(admitted_term)
+        enrolled_year, enrolled_semester = self._parse_enrolled_term_details(admitted_term)
         
         # Current term tracking - collect ALL in_progress semesters, pick the latest
         _sem_order_map = {'Spring': 1, 'Summer': 2, 'Fall': 3}
@@ -144,7 +144,7 @@ class SemesterTimelineView(generics.RetrieveAPIView):
                 semester = 'Unknown'
             
             # Calculate academic year relative to enrollment
-            relative_year = self._calculate_relative_year(enrolled_year, year, semester)
+            relative_year = self._calculate_relative_year(enrolled_year, enrolled_semester, year, semester)
             
             semester_key = f"{semester} {year}"
             
@@ -515,24 +515,41 @@ class SemesterTimelineView(generics.RetrieveAPIView):
         if year_match:
             return int(year_match.group(1))
         return None
-    
-    def _calculate_relative_year(self, enrolled_year, current_year, semester):
+
+    def _parse_enrolled_term_details(self, admitted_term):
+        """Parse admitted term to get both year and semester."""
+        if not admitted_term:
+            return None, 'Fall'  # Default to Fall if not found
+            
+        year_match = re.search(r'(\d{4})', admitted_term)
+        year = int(year_match.group(1)) if year_match else None
+        
+        term_lower = admitted_term.lower()
+        if 'spring' in term_lower:
+            semester = 'Spring'
+        elif 'summer' in term_lower:
+            semester = 'Summer'
+        else:
+            semester = 'Fall'  # Default
+            
+        return year, semester
+
+    def _calculate_relative_year(self, enrolled_year, enrolled_semester, current_year, semester):
         """Calculate relative year (Year 1, Year 2, etc.) based on enrollment."""
         if not enrolled_year:
             return 1
+            
+        # Map semesters to an index to calculate continuous difference
+        sem_index_map = {'Spring': 0, 'Summer': 1, 'Fall': 2}
         
-        years_diff = current_year - enrolled_year
+        start_index = enrolled_year * 3 + sem_index_map.get(enrolled_semester, 2)
+        current_index = current_year * 3 + sem_index_map.get(semester, 2)
         
-        # Adjust based on semester
-        # If enrolled in Fall, Year 1 = Fall-Spring-Summer cycle
-        # If enrolled in Spring, Year 1 = Spring-Summer-Fall cycle
-        
-        if semester == 'Fall':
-            return years_diff + 1
-        elif semester == 'Spring':
-            return years_diff + 1
-        else:  # Summer
-            return years_diff + 1
+        # Calculate how many full 3-term cycles have passed
+        if current_index < start_index:
+            return 1 # Fallback for edge cases where transcript order might be before admission term
+            
+        return ((current_index - start_index) // 3) + 1
     
     def _calculate_gpa_weighted(self, courses):
         """Calculate credit-weighted GPA from list of courses with grades and credits."""
@@ -626,10 +643,13 @@ class SemesterTimelineView(generics.RetrieveAPIView):
             idx_to_season = {0: 'Spring', 1: 'Fall'}
 
             # Determine number of future terms needed
+            # Assuming a standard/max load path where a student can take up to around 16-18 credits per term.
+            # Using 16.0 as it nicely maps 32 credits to 2 semesters.
+            import math
             if remaining_credits <= term_credit_loads['Summer']:
                 future_terms_needed = 1
             else:
-                future_terms_needed = int(remaining_credits // 15) + (1 if remaining_credits % 15 else 0)
+                future_terms_needed = math.ceil(remaining_credits / 16.0)
 
             if current_term and current_year:
                 # Normalise Summer -> Fall for indexing purposes (Summer isn't in Spring/Fall cycle)
@@ -879,6 +899,25 @@ class SmartStudyPlanView(generics.GenericAPIView):
         # Get user's program to determine remaining requirements
         program_name = target_user.program.name if target_user.program else ''
         program_code = target_user.program.code if target_user.program else None
+        
+        # Fallback to transcript for program code if user has no program set
+        if not program_code:
+            try:
+                pn = (getattr(transcript, 'program_name', '') or '').lower()
+                if 'computer science' in pn:
+                    program_code = 'CS'
+                    program_name = 'Computer Science'
+                elif 'computer engineering' in pn:
+                    program_code = 'CE'
+                    program_name = 'Computer Engineering'
+                elif 'mechanical engineering' in pn:
+                    program_code = 'ME'
+                    program_name = 'Mechanical Engineering'
+                elif 'software engineering' in pn:
+                    program_code = 'SE'
+                    program_name = 'Software Engineering'
+            except Exception:
+                pass
         
         # Get courses ONLY from the student's specific schedule (major + academic year).
         # Using schedule__major alone would pull courses from ALL schedule versions for that

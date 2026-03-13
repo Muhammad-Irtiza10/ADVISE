@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { GraduationCap, BookOpen, Users, MessageCircle, ArrowRight, Eye, EyeOff, Loader2, Sparkles, Shield, Zap, Mail, Lock } from "lucide-react";
 import RegisterModal from "@/components/RegisterModal";
+import ForgotPasswordModal from "@/components/ForgotPasswordModal";
 import { toast } from "sonner";
 import AnimatedBackground from "@/components/ui/AnimatedBackground";
 
@@ -14,6 +15,7 @@ const Login = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showRegisterModal, setShowRegisterModal] = useState(false);
+  const [showForgotModal, setShowForgotModal] = useState(false);
   const [loading, setLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [platformStats, setPlatformStats] = useState({
@@ -303,7 +305,11 @@ const Login = () => {
                     </div>
                     <span className="text-xs text-slate-500">Remember me</span>
                   </label>
-                  <button type="button" className="text-xs text-cyan-400/80 hover:text-cyan-300 transition-colors animated-underline">
+                  <button 
+                    type="button" 
+                    onClick={() => setShowForgotModal(true)}
+                    className="text-xs text-cyan-400/80 hover:text-cyan-300 transition-colors animated-underline"
+                  >
                     Forgot password?
                   </button>
                 </div>
@@ -363,6 +369,12 @@ const Login = () => {
             description: "Please login with your credentials."
           });
         }}
+      />
+
+      <ForgotPasswordModal 
+        open={showForgotModal} 
+        onOpenChange={setShowForgotModal} 
+        defaultEmail={email}
       />
     </div>
   );
