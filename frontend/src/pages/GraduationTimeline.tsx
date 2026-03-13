@@ -417,8 +417,8 @@ const GraduationTimeline = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Timeline */}
-        <div className="lg:col-span-2">
+        {/* Timeline + Smart Study Plan */}
+        <div className="lg:col-span-2 space-y-6">
           <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl">
             <div className="p-6 pb-3">
               <div className="flex items-center gap-2">
@@ -532,6 +532,118 @@ const GraduationTimeline = () => {
               </div>
             </div>
           </div>
+
+          {/* Smart Study Plan */}
+          <div className="bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl">
+            <div className="p-6 pb-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-1 h-4 rounded-full bg-gradient-to-b from-cyan-400 to-blue-500" />
+                  <h3 className="text-sm font-semibold font-display text-slate-100 flex items-center gap-2">
+                    <Sparkles className="h-5 w-5 text-purple-500" />
+                    Smart Study Plan
+                  </h3>
+                  {currentSemester && (
+                    <span className="text-xs px-2 py-1 rounded-full bg-purple-500/20 text-purple-400">
+                      {currentSemester}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button 
+                    onClick={generateSmartPlan} 
+                    disabled={loadingSmartPlan}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    {loadingSmartPlan ? "Generating..." : showSmartPlan ? "Regenerate" : "Generate Plan"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+            <div className="px-6 pb-6">
+              {!showSmartPlan ? (
+                <div className="text-center py-8">
+                  <Sparkles className="h-12 w-12 text-slate-500 mx-auto mb-4 opacity-50" />
+                  <p className="text-slate-400 mb-4">
+                    Generate a personalized study plan for the current semester based on your completed courses, prerequisites, and seat availability
+                  </p>
+                  <Button 
+                    onClick={generateSmartPlan} 
+                    disabled={loadingSmartPlan}
+                    className="bg-purple-600 hover:bg-purple-700"
+                  >
+                    <Sparkles className="h-4 w-4 mr-2" />
+                    {loadingSmartPlan ? "Generating..." : "Generate Smart Plan"}
+                  </Button>
+                </div>
+              ) : recommendedCourses.length === 0 ? (
+                <div className="text-center py-8">
+                  <CheckCircle2 className="h-12 w-12 text-status-completed mx-auto mb-4" />
+                  <p className="text-slate-100 font-semibold mb-2">You're All Set!</p>
+                  <p className="text-slate-400">
+                    {(currentSemester || '').toLowerCase().includes('summer')
+                      ? "No summer courses needed! Summer is typically for internships, which you've already completed."
+                      : "No additional courses are currently recommended. You're on track for graduation!"}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-sm text-slate-400">
+                      Recommended for <span className="font-semibold text-slate-100">{currentSemester}</span>
+                    </p>
+                    <Button 
+                      onClick={transferToSeatAvailability}
+                      size="sm"
+                      variant="outline"
+                      className="flex items-center gap-2"
+                    >
+                      <BookOpen className="h-4 w-4" />
+                      Check Availability
+                    </Button>
+                  </div>
+                  
+                  {recommendedCourses.map((course, index) => (
+                    <div key={index} className="bg-slate-900/30 backdrop-blur-sm p-4 border border-white/[0.06] rounded-xl hover:border-white/[0.1] transition-colors">
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="font-semibold text-slate-100">{course.code}</span>
+                            <Badge variant="secondary" className="text-xs">
+                              {course.credits} credits
+                            </Badge>
+                          </div>
+                          <p className="text-sm text-slate-400 mb-2">{course.title}</p>
+                          
+                          {course.prerequisites.length > 0 && (
+                            <div className="flex items-start gap-2 text-xs">
+                              <span className="text-slate-500">Prerequisites:</span>
+                              <span className="text-slate-200">{course.prerequisites.join(', ')}</span>
+                            </div>
+                          )}
+                          
+                          {course.corequisites.length > 0 && (
+                            <div className="flex items-start gap-2 text-xs mt-1">
+                              <span className="text-slate-500">Corequisites:</span>
+                              <span className="text-slate-200">{course.corequisites.join(', ')}</span>
+                            </div>
+                          )}
+                        </div>
+                        <CheckCircle2 className="h-5 w-5 text-status-completed flex-shrink-0" />
+                      </div>
+                    </div>
+                  ))}
+                  
+                  <div className="pt-3 border-t border-white/[0.04]">
+                    <p className="text-xs text-slate-500 text-center">
+                      Total: {recommendedCourses.reduce((sum, c) => sum + c.credits, 0)} credits • {recommendedCourses.length} courses
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Requirements Progress */}
@@ -643,117 +755,6 @@ const GraduationTimeline = () => {
             </div>
           </div>
 
-          {/* Smart Study Plan */}
-          <div className="mt-6 bg-slate-900/30 backdrop-blur-sm border border-white/[0.06] rounded-2xl">
-            <div className="p-6 pb-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-1 h-4 rounded-full bg-gradient-to-b from-cyan-400 to-blue-500" />
-                  <h3 className="text-sm font-semibold font-display text-slate-100 flex items-center gap-2">
-                    <Sparkles className="h-5 w-5 text-purple-500" />
-                    Smart Study Plan
-                  </h3>
-                  {currentSemester && (
-                    <span className="text-xs px-2 py-1 rounded-full bg-purple-500/20 text-purple-400">
-                      {currentSemester}
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button 
-                    onClick={generateSmartPlan} 
-                    disabled={loadingSmartPlan}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    {loadingSmartPlan ? "Generating..." : showSmartPlan ? "Regenerate" : "Generate Plan"}
-                  </Button>
-                </div>
-              </div>
-            </div>
-            <div className="px-6 pb-6">
-              {!showSmartPlan ? (
-                <div className="text-center py-8">
-                  <Sparkles className="h-12 w-12 text-slate-500 mx-auto mb-4 opacity-50" />
-                  <p className="text-slate-400 mb-4">
-                    Generate a personalized study plan for the current semester based on your completed courses, prerequisites, and seat availability
-                  </p>
-                  <Button 
-                    onClick={generateSmartPlan} 
-                    disabled={loadingSmartPlan}
-                    className="bg-purple-600 hover:bg-purple-700"
-                  >
-                    <Sparkles className="h-4 w-4 mr-2" />
-                    {loadingSmartPlan ? "Generating..." : "Generate Smart Plan"}
-                  </Button>
-                </div>
-              ) : recommendedCourses.length === 0 ? (
-                <div className="text-center py-8">
-                  <CheckCircle2 className="h-12 w-12 text-status-completed mx-auto mb-4" />
-                  <p className="text-slate-100 font-semibold mb-2">You're All Set!</p>
-                  <p className="text-slate-400">
-                    {(currentSemester || '').toLowerCase().includes('summer')
-                      ? "No summer courses needed! Summer is typically for internships, which you've already completed."
-                      : "No additional courses are currently recommended. You're on track for graduation!"}
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between mb-3">
-                    <p className="text-sm text-slate-400">
-                      Recommended for <span className="font-semibold text-slate-100">{currentSemester}</span>
-                    </p>
-                    <Button 
-                      onClick={transferToSeatAvailability}
-                      size="sm"
-                      variant="outline"
-                      className="flex items-center gap-2"
-                    >
-                      <BookOpen className="h-4 w-4" />
-                      Check Availability
-                    </Button>
-                  </div>
-                  
-                  {recommendedCourses.map((course, index) => (
-                    <div key={index} className="bg-slate-900/30 backdrop-blur-sm p-4 border border-white/[0.06] rounded-xl hover:border-white/[0.1] transition-colors">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="font-semibold text-slate-100">{course.code}</span>
-                            <Badge variant="secondary" className="text-xs">
-                              {course.credits} credits
-                            </Badge>
-                          </div>
-                          <p className="text-sm text-slate-400 mb-2">{course.title}</p>
-                          
-                          {course.prerequisites.length > 0 && (
-                            <div className="flex items-start gap-2 text-xs">
-                              <span className="text-slate-500">Prerequisites:</span>
-                              <span className="text-slate-200">{course.prerequisites.join(', ')}</span>
-                            </div>
-                          )}
-                          
-                          {course.corequisites.length > 0 && (
-                            <div className="flex items-start gap-2 text-xs mt-1">
-                              <span className="text-slate-500">Corequisites:</span>
-                              <span className="text-slate-200">{course.corequisites.join(', ')}</span>
-                            </div>
-                          )}
-                        </div>
-                        <CheckCircle2 className="h-5 w-5 text-status-completed flex-shrink-0" />
-                      </div>
-                    </div>
-                  ))}
-                  
-                  <div className="pt-3 border-t border-white/[0.04]">
-                    <p className="text-xs text-slate-500 text-center">
-                      Total: {recommendedCourses.reduce((sum, c) => sum + c.credits, 0)} credits • {recommendedCourses.length} courses
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
         </div>
       </div>
     </div>
