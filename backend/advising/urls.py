@@ -76,6 +76,13 @@ urlpatterns = [
     path('advisor/appointments/<int:appointment_id>/mark-attendance/', views.mark_attendance, name='mark-attendance'),
     path('advisor/book-for-student/', views.book_for_student, name='book-for-student'),
     path('advisor/settings/', views.advisor_settings, name='advisor-settings'),
+    
+    # Manage Degree Requirements
+    path('manager/degree-requirements/schedules/', views_manager.get_schedules, name='manager-get-schedules'),
+    path('manager/degree-requirements/schedules/<int:schedule_id>/courses/', views_manager.get_courses_for_schedule, name='manager-get-courses'),
+    path('manager/degree-requirements/schedules/<int:schedule_id>/courses/add/', views_manager.add_course_to_schedule, name='manager-add-course'),
+    path('manager/degree-requirements/courses/<int:course_id>/', views_manager.manage_course, name='manager-manage-course'),
+
     path('advisor/leaves/', views.leave_management, name='leave-management'),
 
     # ── Automated Reminders ────────────────────────────────────────────────

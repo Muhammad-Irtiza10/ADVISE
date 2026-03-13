@@ -1,3 +1,4 @@
+import { DegreeRequirementsEditor } from "./DegreeRequirementsEditor";
 import { useState, useEffect, useCallback } from "react";
 import {
   BarChart2,
@@ -1752,6 +1753,7 @@ const ManagerDashboard = () => {
                 <SelectItem value="schedule">Upload Schedule File</SelectItem>
                 <SelectItem value="program">Add / Update Program</SelectItem>
                 <SelectItem value="prereqs">Load Prerequisites &amp; Corequisites</SelectItem>
+                <SelectItem value="degreereqs">Edit Degree Requirements</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -2057,6 +2059,8 @@ const ManagerDashboard = () => {
             </form>
           </div>
           )}
+
+          {manageSection === "degreereqs" && <DegreeRequirementsEditor />}
 
           {/* ── Section D: Load Prerequisites & Corequisites ───────────── */}
           {manageSection === "prereqs" && (

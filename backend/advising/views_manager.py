@@ -1001,3 +1001,286 @@ def manager_load_prereqs(request):
         },
         status=status.HTTP_200_OK
     )
+
+
+# Manage Tab — Endpoint 5: Edit Degree Requirements
+# ─────────────────────────────────────────────────────────────────────────────
+from flowchart.models import Schedule, Course
+from graduation.models import DegreeRequirements
+
+
+def _serialize_degree_course(course):
+    return {
+        'id': course.id,
+        'code': course.code,
+        'title': course.title,
+        'credits': course.credits,
+        'year': course.year,
+        'semester': course.semester,
+    }
+
+
+def _replace_code_in_list(items, old_code, new_code):
+    """Replace code occurrences in string entries, including composite forms like CODE|TITLE."""
+    changed = False
+    normalized_old = (old_code or '').strip().upper()
+    normalized_new = (new_code or '').strip().upper()
+
+    if not normalized_old:
+        return items, changed
+
+    updated = []
+    for item in items or []:
+        if not isinstance(item, str):
+            updated.append(item)
+            continue
+
+        if '|' in item:
+            code_part, rest = item.split('|', 1)
+            if code_part.strip().upper() == normalized_old:
+                item = f"{normalized_new}|{rest}"
+                changed = True
+        elif item.strip().upper() == normalized_old:
+            item = normalized_new
+            changed = True
+
+        updated.append(item)
+
+    return updated, changed
+
+
+def _remove_code_from_list(items, target_code):
+    """Remove code occurrences from string entries, including composite forms like CODE|TITLE."""
+    changed = False
+    normalized_target = (target_code or '').strip().upper()
+
+    if not normalized_target:
+        return items, changed
+
+    kept = []
+    for item in items or []:
+        if not isinstance(item, str):
+            kept.append(item)
+            continue
+
+        remove = False
+        if '|' in item:
+            code_part, _ = item.split('|', 1)
+            remove = code_part.strip().upper() == normalized_target
+        else:
+            remove = item.strip().upper() == normalized_target
+
+        if remove:
+            changed = True
+            continue
+
+        kept.append(item)
+
+    return kept, changed
+
+
+def _sync_degree_requirements_course(major_code, action, old_code=None, new_code=None):
+    """
+    Keep graduation.DegreeRequirements categories aligned with manager CRUD actions.
+    - add: append new code to major_core.courses (default behavior)
+    - update: replace old code with new code in all category course lists
+    - delete: remove old code from all category course lists
+    """
+    if not major_code:
+        return
+
+    try:
+        req = DegreeRequirements.objects.get(major=major_code)
+    except DegreeRequirements.DoesNotExist:
+        return
+
+    categories = req.categories or []
+    changed_any = False
+
+    if action == 'add':
+        normalized_new = (new_code or '').strip().upper()
+        if not normalized_new:
+            return
+
+        target_cat = None
+        for cat in categories:
+            if (cat or {}).get('type') == 'major_core':
+                target_cat = cat
+                break
+
+        if target_cat is not None:
+            courses = target_cat.get('courses', []) or []
+            normalized_existing = {
+                (c.split('|', 1)[0] if isinstance(c, str) else '').strip().upper()
+                for c in courses
+            }
+            if normalized_new not in normalized_existing:
+                courses.append(normalized_new)
+                target_cat['courses'] = courses
+                changed_any = True
+
+    elif action == 'update':
+        normalized_old = (old_code or '').strip().upper()
+        normalized_new = (new_code or '').strip().upper()
+        if not normalized_old or not normalized_new or normalized_old == normalized_new:
+            return
+
+        for cat in categories:
+            if not isinstance(cat, dict):
+                continue
+            if isinstance(cat.get('courses'), list):
+                updated_list, changed = _replace_code_in_list(cat['courses'], normalized_old, normalized_new)
+                if changed:
+                    cat['courses'] = updated_list
+                    changed_any = True
+            if isinstance(cat.get('tech_elective_pool'), list):
+                updated_pool, changed = _replace_code_in_list(cat['tech_elective_pool'], normalized_old, normalized_new)
+                if changed:
+                    cat['tech_elective_pool'] = updated_pool
+                    changed_any = True
+
+    elif action == 'delete':
+        normalized_old = (old_code or '').strip().upper()
+        if not normalized_old:
+            return
+
+        for cat in categories:
+            if not isinstance(cat, dict):
+                continue
+            if isinstance(cat.get('courses'), list):
+                updated_list, changed = _remove_code_from_list(cat['courses'], normalized_old)
+                if changed:
+                    cat['courses'] = updated_list
+                    changed_any = True
+            if isinstance(cat.get('tech_elective_pool'), list):
+                updated_pool, changed = _remove_code_from_list(cat['tech_elective_pool'], normalized_old)
+                if changed:
+                    cat['tech_elective_pool'] = updated_pool
+                    changed_any = True
+
+    if changed_any:
+        req.categories = categories
+        req.save(update_fields=['categories', 'updated_at'])
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, IsManagerPermission])
+def get_schedules(request):
+    """
+    Return one schedule per major (latest academic year) for manager editing.
+    """
+    latest_by_major = {}
+    schedules = Schedule.objects.all().order_by('major', '-academic_year')
+
+    for schedule in schedules:
+        if schedule.major not in latest_by_major:
+            latest_by_major[schedule.major] = {
+                'id': schedule.id,
+                'major': schedule.major,
+                'major_display': schedule.get_major_display(),
+                'academic_year': schedule.academic_year,
+            }
+
+    return Response(list(latest_by_major.values()), status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, IsManagerPermission])
+def get_courses_for_schedule(request, schedule_id):
+    try:
+        schedule = Schedule.objects.get(id=schedule_id)
+    except Schedule.DoesNotExist:
+        return Response({'error': 'Schedule not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+    courses = Course.objects.filter(schedule=schedule).order_by('code', 'title')
+    return Response([_serialize_degree_course(course) for course in courses], status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsManagerPermission])
+def add_course_to_schedule(request, schedule_id):
+    try:
+        schedule = Schedule.objects.get(id=schedule_id)
+    except Schedule.DoesNotExist:
+        return Response({'error': 'Schedule not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+    code = (request.data.get('code') or '').strip().upper()
+    title = (request.data.get('title') or '').strip()
+    year = (request.data.get('year') or '').strip()
+    semester = (request.data.get('semester') or '').strip()
+
+    try:
+        credits = int(request.data.get('credits', 3))
+    except (TypeError, ValueError):
+        return Response({'error': 'Credits must be a whole number.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    if not code or not title:
+        return Response({'error': 'Course code and title are required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    if credits < 0:
+        return Response({'error': 'Credits cannot be negative.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        course = Course.objects.create(
+            schedule=schedule,
+            code=code,
+            title=title,
+            credits=credits,
+            year=year,
+            semester=semester,
+        )
+    except Exception as exc:
+        return Response({'error': f'Unable to add course: {str(exc)}'}, status=status.HTTP_400_BAD_REQUEST)
+
+    _sync_degree_requirements_course(schedule.major, action='add', new_code=code)
+
+    return Response(_serialize_degree_course(course), status=status.HTTP_201_CREATED)
+
+
+@api_view(['PUT', 'DELETE'])
+@permission_classes([IsAuthenticated, IsManagerPermission])
+def manage_course(request, course_id):
+    try:
+        course = Course.objects.get(id=course_id)
+    except Course.DoesNotExist:
+        return Response({'error': 'Course not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+    if request.method == 'DELETE':
+        major_code = course.schedule.major if course.schedule else None
+        old_code = course.code
+        course.delete()
+        _sync_degree_requirements_course(major_code, action='delete', old_code=old_code)
+        return Response({'message': 'Course deleted successfully.'}, status=status.HTTP_200_OK)
+
+    old_code = course.code
+    code = (request.data.get('code', course.code) or '').strip().upper()
+    title = (request.data.get('title', course.title) or '').strip()
+    year = (request.data.get('year', course.year) or '').strip()
+    semester = (request.data.get('semester', course.semester) or '').strip()
+
+    try:
+        credits = int(request.data.get('credits', course.credits))
+    except (TypeError, ValueError):
+        return Response({'error': 'Credits must be a whole number.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    if not code or not title:
+        return Response({'error': 'Course code and title are required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    if credits < 0:
+        return Response({'error': 'Credits cannot be negative.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    course.code = code
+    course.title = title
+    course.credits = credits
+    course.year = year
+    course.semester = semester
+
+    try:
+        course.save()
+    except Exception as exc:
+        return Response({'error': f'Unable to update course: {str(exc)}'}, status=status.HTTP_400_BAD_REQUEST)
+
+    major_code = course.schedule.major if course.schedule else None
+    _sync_degree_requirements_course(major_code, action='update', old_code=old_code, new_code=code)
+
+    return Response(_serialize_degree_course(course), status=status.HTTP_200_OK)
