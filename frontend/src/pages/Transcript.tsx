@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Upload, FileText, Search, Filter, ArrowRight, CheckCircle2, Clock, Circle, Users, UserCheck, X, LogOut } from "lucide-react";
+import { Upload, FileText, Search, Filter, ArrowRight, CheckCircle2, Clock, Circle, Users, UserCheck, X, LogOut, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -72,6 +72,7 @@ const Transcript = () => {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [flowchartWarning, setFlowchartWarning] = useState<string | null>(null);
   const [userType, setUserType] = useState<string | null>(null);
   const [currentStudentId, setCurrentStudentId] = useState<string | null>(null);
 
@@ -151,10 +152,18 @@ const Transcript = () => {
       // Extract courses with status
       if (response.data && response.data.courses) {
         setFlowchartData(response.data.courses);
+        setFlowchartWarning(null);
       }
     } catch (err: any) {
       console.error("Error fetching flowchart data:", err);
-      // Don't show error, just log it
+      const backendMessage =
+        err?.response?.data?.error ||
+        err?.response?.data?.detail ||
+        err?.message ||
+        "Unable to load course flow data.";
+      setFlowchartWarning(
+        `Course flow data could not be loaded (${backendMessage}). Pending count may be incomplete until this is resolved.`
+      );
     }
   };
 
@@ -519,6 +528,13 @@ const Transcript = () => {
       {successMessage && (
         <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4">
           <p className="text-emerald-400 text-sm">{successMessage}</p>
+        </div>
+      )}
+
+      {flowchartWarning && (
+        <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 flex items-start gap-3">
+          <AlertTriangle className="w-4 h-4 text-amber-400 mt-0.5" />
+          <p className="text-amber-300 text-sm">{flowchartWarning}</p>
         </div>
       )}
 

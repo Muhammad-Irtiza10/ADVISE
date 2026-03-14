@@ -239,7 +239,6 @@ def get_flowchart_data(request):
             major = target_user.program.code  # CS, CE, SE
         else:
             # Fallback to transcript program logic
-            from transcript.models import Transcript
             major = None
             try:
                 transcript_obj = Transcript.objects.get(user=target_user)
