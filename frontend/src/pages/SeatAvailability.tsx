@@ -7,9 +7,23 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Search, Download, Plus, X, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Bell, BellOff } from "lucide-react";
 import { TERMS, fetchTermsFromAPI, parseTimeSlots, getDayPattern, generateSchedules, detectCourseConflicts } from "@/services/scheduleService";
 import { useToast } from "@/hooks/use-toast";
+
+interface ScheduleExportMeta {
+  studentName: string;
+  studentId: string;
+  generatedByAdvisor: boolean;
+}
 
 export default function SeatAvailability() {
   const {
@@ -34,6 +48,13 @@ export default function SeatAvailability() {
   const pageSize = 30;
   const hasFetchedOnMount = useRef(false);
   const [watchlist, setWatchlist] = useState<Set<string>>(new Set());
+  const [showAdvisorIdentityDialog, setShowAdvisorIdentityDialog] = useState(false);
+  const [advisorStudentNameInput, setAdvisorStudentNameInput] = useState("");
+  const [advisorStudentIdInput, setAdvisorStudentIdInput] = useState("");
+  const pendingScheduleOptionsRef = useRef<ScheduleOption[] | null>(null);
+  const userType = localStorage.getItem("user_type") || "student";
+  const advisorContextStudentId = (localStorage.getItem("current_student_id") || "").trim();
+  const advisorContextStudentName = (localStorage.getItem("current_student_name") || "").trim();
 
   const filtered = useMemo(() => {
     let result = sections;
@@ -307,6 +328,69 @@ export default function SeatAvailability() {
   const allPrefsSelected = Object.values(courseSelections).every((p) => p.instructor && p.day_pattern);
   const hasSelections = Object.keys(courseSelections).length > 0;
 
+  const resolveAdvisorExportMeta = (): ScheduleExportMeta | null => {
+    if (userType !== "advisor") return null;
+
+    const studentId = localStorage.getItem("current_student_id")?.trim() || "";
+    const studentName = localStorage.getItem("current_student_name")?.trim() || "";
+
+    if (studentId) {
+      return {
+        studentName: studentName || "Selected Student",
+        studentId,
+        generatedByAdvisor: true,
+      };
+    }
+
+    return null;
+  };
+
+  const finalizeScheduleGeneration = (scheduleOptions: ScheduleOption[], exportMeta: ScheduleExportMeta | null = null) => {
+    sessionStorage.setItem("scheduleResults", JSON.stringify(scheduleOptions));
+    if (exportMeta) {
+      sessionStorage.setItem("scheduleResultsMeta", JSON.stringify(exportMeta));
+    } else {
+      sessionStorage.removeItem("scheduleResultsMeta");
+    }
+
+    toast({
+      title: "✓ Schedules Generated",
+      description: `Found ${scheduleOptions.length} valid schedule option${scheduleOptions.length > 1 ? "s" : ""}.`,
+    });
+
+    setGenerating(false);
+    navigate("/dashboard/schedule-results");
+  };
+
+  const submitAdvisorIdentity = () => {
+    const studentName = advisorStudentNameInput.trim();
+    const studentId = advisorStudentIdInput.trim();
+
+    if (!studentName || !studentId) {
+      toast({
+        title: "Missing student details",
+        description: "Enter both student name and student ID before continuing.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const pending = pendingScheduleOptionsRef.current;
+    if (!pending) {
+      setShowAdvisorIdentityDialog(false);
+      setGenerating(false);
+      return;
+    }
+
+    setShowAdvisorIdentityDialog(false);
+    finalizeScheduleGeneration(pending, {
+      studentName,
+      studentId,
+      generatedByAdvisor: true,
+    });
+    pendingScheduleOptionsRef.current = null;
+  };
+
   const handleGenerate = () => {
     setGenerating(true);
     setTimeout(() => {
@@ -348,26 +432,86 @@ export default function SeatAvailability() {
         return;
       }
 
-      const scheduleOptions = schedules.map((sections) => ({ sections }));
-      sessionStorage.setItem("scheduleResults", JSON.stringify(scheduleOptions));
-      
-      toast({
-        title: "✓ Schedules Generated",
-        description: `Found ${schedules.length} valid schedule option${schedules.length > 1 ? 's' : ''}.`,
-      });
-      
-      setGenerating(false);
-      navigate("/dashboard/schedule-results");
+      const scheduleOptions = schedules.map((scheduleSections) => ({ sections: scheduleSections }));
+
+      if (userType === "advisor") {
+        const exportMeta = resolveAdvisorExportMeta();
+        if (exportMeta) {
+          finalizeScheduleGeneration(scheduleOptions, exportMeta);
+          return;
+        }
+
+        pendingScheduleOptionsRef.current = scheduleOptions;
+        setAdvisorStudentNameInput("");
+        setAdvisorStudentIdInput("");
+        setShowAdvisorIdentityDialog(true);
+        setGenerating(false);
+        return;
+      }
+
+      finalizeScheduleGeneration(scheduleOptions);
     }, 600);
   };
 
   return (
-    <div className="p-6 lg:p-8 max-w-7xl mx-auto space-y-6 animate-fade-in">
+    <>
+      <Dialog
+        open={showAdvisorIdentityDialog}
+        onOpenChange={(open) => {
+          setShowAdvisorIdentityDialog(open);
+          if (!open) {
+            pendingScheduleOptionsRef.current = null;
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Student Details Required</DialogTitle>
+            <DialogDescription>
+              Enter student name and ID to attach this generated schedule to advisor exports.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <label className="text-sm text-muted-foreground">Student Name</label>
+              <Input
+                value={advisorStudentNameInput}
+                onChange={(e) => setAdvisorStudentNameInput(e.target.value)}
+                placeholder="Enter full name"
+              />
+            </div>
+            <div>
+              <label className="text-sm text-muted-foreground">Student ID</label>
+              <Input
+                value={advisorStudentIdInput}
+                onChange={(e) => setAdvisorStudentIdInput(e.target.value)}
+                placeholder="Enter student ID"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAdvisorIdentityDialog(false)}>
+              Cancel
+            </Button>
+            <Button onClick={submitAdvisorIdentity}>Continue</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <div className="p-6 lg:p-8 max-w-7xl mx-auto space-y-6 animate-fade-in">
       {/* Header with term selector */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Seat Availability</h1>
           <p className="text-muted-foreground mt-1">Browse courses and build your schedule</p>
+          {userType === "advisor" && (
+            <p className="text-sm mt-2 inline-flex items-center gap-2 bg-cyan-500/10 text-cyan-300/90 rounded-xl px-3 py-1.5 border border-cyan-500/20">
+              <span className="w-2 h-2 rounded-full bg-cyan-400" />
+              {advisorContextStudentId
+                ? `Export target: ${advisorContextStudentName || "Selected Student"} (ID: ${advisorContextStudentId})`
+                : "No student transcript selected yet. You will be asked for student name and ID before schedule export."}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <Select value={selectedTerm} onValueChange={setSelectedTerm}>
@@ -679,6 +823,7 @@ export default function SeatAvailability() {
           )}
         </>
       )}
-    </div>
+      </div>
+    </>
   );
 }

@@ -3,8 +3,20 @@ import { useNavigate } from "react-router-dom";
 import { ScheduleOption } from "@/types/course";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ChevronLeft, ChevronRight, AlertCircle, Download, CalendarDays, List } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { ChevronLeft, ChevronRight, AlertCircle, Download, CalendarDays, List, Trash2 } from "lucide-react";
 import { parseTimeSlots, timeToMinutes, getDayPattern } from "@/services/scheduleService";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const HOURS = Array.from({ length: 13 }, (_, i) => i + 8); // 8AM to 8PM
@@ -17,6 +29,17 @@ const COLORS = [
   "bg-[hsl(262,80%,60%)]/30 border-[hsl(262,80%,60%)]/50 text-[hsl(262,80%,60%)]",
   "bg-[hsl(200,80%,50%)]/30 border-[hsl(200,80%,50%)]/50 text-[hsl(200,80%,50%)]",
 ];
+
+interface ScheduleExportMeta {
+  studentName: string;
+  studentId: string;
+  generatedByAdvisor: boolean;
+}
+
+const csvEscape = (value: string | number | null | undefined): string => {
+  const text = String(value ?? "");
+  return `"${text.replace(/"/g, '""')}"`;
+};
 
 function parseSlots(raw: string) {
   const slots = parseTimeSlots(raw);
@@ -32,7 +55,10 @@ export default function ScheduleResults() {
   const [schedules, setSchedules] = useState<ScheduleOption[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [view, setView] = useState<"calendar" | "list">("calendar");
+  const [exportMeta, setExportMeta] = useState<ScheduleExportMeta | null>(null);
+  const [showClearDialog, setShowClearDialog] = useState(false);
   const navigate = useNavigate();
+  const userType = localStorage.getItem("user_type") || "student";
 
   useEffect(() => {
     const data = sessionStorage.getItem("scheduleResults");
@@ -40,6 +66,17 @@ export default function ScheduleResults() {
       try {
         setSchedules(JSON.parse(data));
       } catch {}
+    }
+
+    const metaData = sessionStorage.getItem("scheduleResultsMeta");
+    if (metaData) {
+      try {
+        setExportMeta(JSON.parse(metaData));
+      } catch {
+        setExportMeta(null);
+      }
+    } else {
+      setExportMeta(null);
     }
   }, []);
 
@@ -67,20 +104,76 @@ export default function ScheduleResults() {
 
   const exportCSV = () => {
     if (!currentSchedule) return;
-    const header = "Course Code,Section,Title,Instructor,Days/Time,Seats\n";
+    const metadataLines =
+      exportMeta && exportMeta.generatedByAdvisor
+        ? `Student Name,${csvEscape(exportMeta.studentName)}\nStudent ID,${csvEscape(exportMeta.studentId)}\n\n`
+        : "";
+
+    const header = "Course Code,Section,Title,Instructor,Days/Time\n";
     const rows = currentSchedule.sections
       .map(
-        (s) =>
-          `${s.course_code},${s.section_number},"${s.course_title}","${s.teacher}","${s.day_time_raw}",${s.available_seats}`
+        (s) => `${csvEscape(s.course_code)},${csvEscape(s.section_number)},${csvEscape(s.course_title)},${csvEscape(s.teacher)},${csvEscape(s.day_time_raw)}`
       )
       .join("\n");
-    const blob = new Blob([header + rows], { type: "text/csv" });
+    const blob = new Blob([metadataLines + header + rows], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = `schedule-${currentIndex + 1}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const exportPDF = () => {
+    if (!currentSchedule) return;
+
+    const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+    const marginLeft = 40;
+    let y = 42;
+
+    doc.setFontSize(16);
+    doc.text(`Generated Schedule ${currentIndex + 1}`, marginLeft, y);
+    y += 18;
+
+    if (exportMeta && exportMeta.generatedByAdvisor) {
+      doc.setFontSize(11);
+      doc.text(`Student Name: ${exportMeta.studentName}`, marginLeft, y);
+      y += 14;
+      doc.text(`Student ID: ${exportMeta.studentId}`, marginLeft, y);
+      y += 16;
+    }
+
+    autoTable(doc, {
+      startY: y,
+      head: [["Course Code", "Section", "Title", "Instructor", "Days/Time"]],
+      body: currentSchedule.sections.map((section) => [
+        section.course_code,
+        section.section_number,
+        section.course_title,
+        section.teacher,
+        section.day_time_raw,
+      ]),
+      styles: {
+        fontSize: 9,
+        cellPadding: 4,
+      },
+      headStyles: {
+        fillColor: [31, 41, 55],
+      },
+      margin: { left: marginLeft, right: marginLeft },
+      tableWidth: "auto",
+    });
+
+    doc.save(`schedule-${currentIndex + 1}.pdf`);
+  };
+
+  const clearGeneratedSchedules = () => {
+    sessionStorage.removeItem("scheduleResults");
+    sessionStorage.removeItem("scheduleResultsMeta");
+    setSchedules([]);
+    setExportMeta(null);
+    setCurrentIndex(0);
+    setShowClearDialog(false);
   };
 
   if (schedules.length === 0) {
@@ -102,6 +195,21 @@ export default function ScheduleResults() {
 
   return (
     <div className="p-6 lg:p-8 max-w-7xl mx-auto space-y-6 animate-fade-in">
+      <AlertDialog open={showClearDialog} onOpenChange={setShowClearDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear Generated Schedules?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will remove all generated schedules for the current advisor session from My Schedule.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={clearGeneratedSchedules}>Clear</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -109,10 +217,23 @@ export default function ScheduleResults() {
           <p className="text-muted-foreground mt-1">
             {schedules.length} conflict-free schedule{schedules.length !== 1 ? "s" : ""} found
           </p>
+          {exportMeta?.generatedByAdvisor && (
+            <p className="text-sm text-cyan-300/90 mt-2">
+              Student: {exportMeta.studentName} (ID: {exportMeta.studentId})
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
+          {userType === "advisor" && (
+            <Button variant="destructive" size="sm" onClick={() => setShowClearDialog(true)}>
+              <Trash2 className="h-4 w-4 mr-1" /> Clear
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={exportCSV}>
             <Download className="h-4 w-4 mr-1" /> CSV
+          </Button>
+          <Button variant="outline" size="sm" onClick={exportPDF}>
+            <Download className="h-4 w-4 mr-1" /> PDF
           </Button>
           <div className="flex bg-secondary rounded-lg p-0.5">
             <button
