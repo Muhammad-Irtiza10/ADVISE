@@ -143,9 +143,15 @@ WSGI_APPLICATION = 'advise_project.wsgi.application'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
 # Prefer DATABASE_URL on cloud platforms (Render/Neon), fallback to local DB vars.
-DATABASE_URL = config('DATABASE_URL', default='')
+DATABASE_URL = config('DATABASE_URL', default='').strip()
 
-if DATABASE_URL:
+# Neon often shows a shell snippet like: psql 'postgresql://...'.
+# Normalize common copy/paste variants before parsing.
+if DATABASE_URL.lower().startswith('psql '):
+    DATABASE_URL = DATABASE_URL.split(' ', 1)[1].strip()
+DATABASE_URL = DATABASE_URL.strip("'\"")
+
+if DATABASE_URL and '://' in DATABASE_URL:
     DATABASES = {
         'default': dj_database_url.parse(DATABASE_URL, conn_max_age=600, ssl_require=True)
     }
