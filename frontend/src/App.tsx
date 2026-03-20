@@ -18,6 +18,7 @@ if (sessionLive) sessionStorage.setItem('session_live', '1');
 import Login from "./pages/Login";
 import DashboardLayout from "./components/layout/DashboardLayout";
 import ManagerLayout from "./components/layout/ManagerLayout";
+import TeaserLayout from "./components/layout/TeaserLayout";
 import ManagerLogin from "./pages/ManagerLogin";
 import ManagerDashboard from "./pages/manager/ManagerDashboard";
 import Dashboard from "./pages/Dashboard";
@@ -64,6 +65,11 @@ const App = () => (
             </Route>
 
             {/* ── Manager routes ───────────────────────────────────── */}
+            <Route path="/teaser" element={<TeaserLayout />}>
+              <Route index element={<Navigate to="seat-availability" replace />} />
+              <Route path="seat-availability" element={<SeatAvailability />} />
+              <Route path="schedule-results" element={<ScheduleResults />} />
+            </Route>
             <Route path="/manager">
               <Route index element={<ManagerLogin />} />
               <Route element={<ManagerLayout />}>

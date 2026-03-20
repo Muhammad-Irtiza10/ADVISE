@@ -917,7 +917,7 @@ const CourseFlow = () => {
           </Button>
         )}
         
-        <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent mb-1">
+        <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-[#a760ff] bg-clip-text text-transparent mb-1">
           {data?.major ? 
             `${MAJOR_NAMES[data.major] || data.major} – Academic Flow Chart` : 
             'Academic Flow Chart'

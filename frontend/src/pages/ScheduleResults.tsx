@@ -58,14 +58,18 @@ export default function ScheduleResults() {
   const [exportMeta, setExportMeta] = useState<ScheduleExportMeta | null>(null);
   const [showClearDialog, setShowClearDialog] = useState(false);
   const navigate = useNavigate();
-  const userType = localStorage.getItem("user_type") || "student";
+  const isTeaser = window.location.pathname.includes('/teaser');
+  const userType = isTeaser ? "student" : localStorage.getItem("user_type") || "student";
+  const canClearSchedules = isTeaser || userType === "advisor";
 
   useEffect(() => {
     const data = sessionStorage.getItem("scheduleResults");
     if (data) {
       try {
         setSchedules(JSON.parse(data));
-      } catch {}
+      } catch {
+        setSchedules([]);
+      }
     }
 
     const metaData = sessionStorage.getItem("scheduleResultsMeta");
@@ -187,7 +191,7 @@ export default function ScheduleResults() {
               ? "No conflict-free schedules found. Try changing your preferences."
               : "Build your course preferences first and generate schedules."}
           </p>
-          <Button onClick={() => navigate("/dashboard/seat-availability")}>Go to Seat Availability</Button>
+          <Button onClick={() => navigate(isTeaser ? "/teaser/seat-availability" : "/dashboard/seat-availability")}>Go to Seat Availability</Button>
         </div>
       </div>
     );
@@ -200,7 +204,7 @@ export default function ScheduleResults() {
           <AlertDialogHeader>
             <AlertDialogTitle>Clear Generated Schedules?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will remove all generated schedules for the current advisor session from My Schedule.
+              This will remove all generated schedules stored in this browser session.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -213,6 +217,11 @@ export default function ScheduleResults() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
+          <div className="flex items-center gap-2 mb-1">
+            <Button variant="ghost" size="sm" className="h-auto p-0 text-muted-foreground hover:text-foreground mb-2" onClick={() => navigate(isTeaser ? "/teaser/seat-availability" : "/dashboard/seat-availability")}>
+              <ChevronLeft className="h-4 w-4 mr-1" /> Back to Seat Availability
+            </Button>
+          </div>
           <h1 className="text-2xl font-bold text-foreground">Generated Schedules</h1>
           <p className="text-muted-foreground mt-1">
             {schedules.length} conflict-free schedule{schedules.length !== 1 ? "s" : ""} found
@@ -224,7 +233,7 @@ export default function ScheduleResults() {
           )}
         </div>
         <div className="flex items-center gap-2">
-          {userType === "advisor" && (
+          {canClearSchedules && (
             <Button variant="destructive" size="sm" onClick={() => setShowClearDialog(true)}>
               <Trash2 className="h-4 w-4 mr-1" /> Clear
             </Button>
@@ -386,3 +395,5 @@ export default function ScheduleResults() {
     </div>
   );
 }
+
+

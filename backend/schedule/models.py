@@ -77,6 +77,37 @@ class SeatWatchlist(models.Model):
         return f"{self.user.email} watching {self.course_code} - {self.section_number} ({self.term})"
 
 
+class PublicSeatWatchlist(models.Model):
+    """
+    Public tracking for unauthenticated users (teaser mode) to get notified about seats.
+    """
+    email = models.EmailField(help_text="Email to notify")
+    
+    # Section details
+    term = models.CharField(max_length=20)  # e.g., "2026SP"
+    course_code = models.CharField(max_length=20)
+    section_number = models.CharField(max_length=10)
+    section_key = models.CharField(max_length=100)  # Unique identifier
+
+    # Notification status
+    is_notified = models.BooleanField(default=False)
+    last_notified_at = models.DateTimeField(null=True, blank=True)
+
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('email', 'section_key')
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['term', 'section_key']),
+            models.Index(fields=['email', 'is_notified']),
+        ]
+
+    def __str__(self):
+        return f"{self.email} watching {self.course_code} - {self.section_number} ({self.term})"
+
 class SeatSnapshot(models.Model):
     """
     Store snapshots of seat availability to detect changes.

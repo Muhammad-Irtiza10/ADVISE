@@ -51,10 +51,51 @@ export default function SeatAvailability() {
   const [showAdvisorIdentityDialog, setShowAdvisorIdentityDialog] = useState(false);
   const [advisorStudentNameInput, setAdvisorStudentNameInput] = useState("");
   const [advisorStudentIdInput, setAdvisorStudentIdInput] = useState("");
+
+  const [showTeaserDialog, setShowTeaserDialog] = useState(false);
+  const [teaserEmail, setTeaserEmail] = useState("");
+  const [teaserPendingSection, setTeaserPendingSection] = useState<Section | null>(null);
+  const isTeaserMode = window.location.pathname.startsWith('/teaser');
+
+  const submitTeaserWatchlist = async () => {
+    if (!teaserEmail || !teaserEmail.includes('@') || !teaserPendingSection) {
+      toast({ title: "Invalid email", variant: "destructive" });
+      return;
+    }
+    try {
+      const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+      const res = await fetch(`${apiUrl}/api/schedule/public/watchlist/add/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: teaserEmail,
+          course_code: teaserPendingSection.course_code,
+          section_no: teaserPendingSection.section_number,
+          term: selectedTerm
+        })
+      });
+      if (res.ok) {
+        toast({ title: "Added to Public Watchlist!", description: "You will receive an email if a seat opens." });
+        setWatchlist((prev) => {
+          const next = new Set(prev);
+          next.add(teaserPendingSection.section_key);
+          return next;
+        });
+        setShowTeaserDialog(false);
+      } else {
+        const d = await res.json();
+        toast({ title: "Error", description: d.error || "Failed", variant: "destructive" });
+      }
+    } catch (e) {
+      toast({ title: "Network error", variant: "destructive" });
+    }
+  };
+
   const pendingScheduleOptionsRef = useRef<ScheduleOption[] | null>(null);
-  const userType = localStorage.getItem("user_type") || "student";
-  const advisorContextStudentId = (localStorage.getItem("current_student_id") || "").trim();
-  const advisorContextStudentName = (localStorage.getItem("current_student_name") || "").trim();
+  const isTeaser = window.location.pathname.includes('/teaser');
+  const userType = isTeaser ? "student" : (localStorage.getItem("user_type") || "student");
+  const advisorContextStudentId = isTeaser ? "" : (localStorage.getItem("current_student_id") || "").trim();
+  const advisorContextStudentName = isTeaser ? "" : (localStorage.getItem("current_student_name") || "").trim();
 
   const filtered = useMemo(() => {
     let result = sections;
@@ -112,8 +153,8 @@ export default function SeatAvailability() {
         const token = localStorage.getItem("access_token");
         if (!token) return;
 
-        const userType = localStorage.getItem("user_type") || "student";
-        const currentStudentId = localStorage.getItem("current_student_id");
+        const userType = isTeaser ? "student" : (localStorage.getItem("user_type") || "student");
+        const currentStudentId = isTeaser ? null : localStorage.getItem("current_student_id");
         
         // Build query params for advisor
         const queryParams = (userType === 'advisor' && currentStudentId) 
@@ -134,10 +175,10 @@ export default function SeatAvailability() {
         );
 
         if (response.ok) {
-          const data = await response.json();
+          const data = (await response.json()) as Array<{ section_key: string }>;
           console.log("[WATCHLIST] Response received:", data);
           console.log("[WATCHLIST] Number of items:", data.length);
-          const watchedKeys = new Set<string>(data.map((item: any) => item.section_key as string));
+          const watchedKeys = new Set<string>(data.map((item) => item.section_key));
           console.log("[WATCHLIST] Watchlist keys:", Array.from(watchedKeys));
           setWatchlist(watchedKeys);
         } else {
@@ -151,10 +192,16 @@ export default function SeatAvailability() {
     if (selectedTerm) {
       loadWatchlist();
     }
-  }, [selectedTerm]);
+  }, [selectedTerm, isTeaser]);
 
   // Handle watchlist toggle
   const toggleWatchlist = async (section: Section) => {
+    if (isTeaserMode) {
+      setTeaserPendingSection(section);
+      setShowTeaserDialog(true);
+      return;
+    }
+
     const token = localStorage.getItem("access_token");
     if (!token) {
       toast({
@@ -170,8 +217,8 @@ export default function SeatAvailability() {
     try {
       if (isWatched) {
         // Remove from watchlist
-        const userType = localStorage.getItem("user_type") || "student";
-        const currentStudentId = localStorage.getItem("current_student_id");
+        const userType = isTeaser ? "student" : (localStorage.getItem("user_type") || "student");
+        const currentStudentId = isTeaser ? null : localStorage.getItem("current_student_id");
         
         // Build query params for advisor
         const queryParams = (userType === 'advisor' && currentStudentId) 
@@ -207,8 +254,8 @@ export default function SeatAvailability() {
         }
       } else {
         // Add to watchlist
-        const userType = localStorage.getItem("user_type") || "student";
-        const currentStudentId = localStorage.getItem("current_student_id");
+        const userType = isTeaser ? "student" : (localStorage.getItem("user_type") || "student");
+        const currentStudentId = isTeaser ? null : localStorage.getItem("current_student_id");
         
         // Build query params for advisor
         const queryParams = (userType === 'advisor' && currentStudentId) 
@@ -359,10 +406,15 @@ export default function SeatAvailability() {
     });
 
     setGenerating(false);
-    navigate("/dashboard/schedule-results");
+      
+      if (isTeaser) {
+      navigate("/teaser/schedule-results");
+    } else {
+      navigate("/dashboard/schedule-results");
+    }
   };
 
-  const submitAdvisorIdentity = () => {
+    const submitAdvisorIdentity = () => {
     const studentName = advisorStudentNameInput.trim();
     const studentId = advisorStudentIdInput.trim();
 
@@ -434,7 +486,7 @@ export default function SeatAvailability() {
 
       const scheduleOptions = schedules.map((scheduleSections) => ({ sections: scheduleSections }));
 
-      if (userType === "advisor") {
+      if (userType === "advisor" || isTeaser) {
         const exportMeta = resolveAdvisorExportMeta();
         if (exportMeta) {
           finalizeScheduleGeneration(scheduleOptions, exportMeta);
@@ -468,7 +520,7 @@ export default function SeatAvailability() {
           <DialogHeader>
             <DialogTitle>Student Details Required</DialogTitle>
             <DialogDescription>
-              Enter student name and ID to attach this generated schedule to advisor exports.
+              Enter student name and ID to attach this generated schedule to CSV and PDF exports.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -824,6 +876,32 @@ export default function SeatAvailability() {
         </>
       )}
       </div>
+      {/* TEASER WATCHLIST DIALOG */}
+      <Dialog open={showTeaserDialog} onOpenChange={setShowTeaserDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Public Watchlist Preview</DialogTitle>
+            <DialogDescription>
+              Enter your email to receive a demo notification if a seat opens in this course section.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Email Address</label>
+              <Input
+                placeholder="student@example.com"
+                type="email"
+                value={teaserEmail}
+                onChange={(e) => setTeaserEmail(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowTeaserDialog(false)}>Cancel</Button>
+            <Button onClick={submitTeaserWatchlist}>Notify Me</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

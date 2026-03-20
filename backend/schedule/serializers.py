@@ -2,8 +2,18 @@
 Schedule Serializers
 """
 from rest_framework import serializers
-from .models import TermConfiguration, SeatWatchlist, SeatSnapshot
+from .models import TermConfiguration, SeatWatchlist, SeatSnapshot, PublicSeatWatchlist
 
+class PublicSeatWatchlistSerializer(serializers.ModelSerializer):
+    """Serializer for public seat watchlist entries (teaser)."""
+
+    class Meta:
+        model = PublicSeatWatchlist
+        fields = [
+            'email', 'term', 'course_code', 'section_number', 'section_key',
+            'is_notified', 'last_notified_at', 'created_at'
+        ]
+        read_only_fields = ['is_notified', 'last_notified_at', 'created_at']
 
 class TermConfigurationSerializer(serializers.ModelSerializer):
     """Serializer for term configuration."""
