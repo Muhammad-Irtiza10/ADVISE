@@ -129,7 +129,7 @@ def login_user(request):
             status=status.HTTP_401_UNAUTHORIZED
         )
     
-    if not user.is_email_verified and user.user_type != 'manager':
+    if not user.is_email_verified and not (user.user_type in ['manager', 'admin'] or user.is_staff or user.is_superuser):
         return Response(
             {'message': 'Please verify your email first'},
             status=status.HTTP_403_FORBIDDEN
@@ -142,12 +142,10 @@ def login_user(request):
     except Advisor.DoesNotExist:
         is_advisor = False
     
-    # Update user type based on Advisor profile existence, but don't demote staff/superusers or existing explicit roles unnecessarily
+    # Keep Django admin users separate from app roles.
     if user.is_superuser or user.is_staff:
-        # Recover superusers that were previously bugged down to 'student'
-        if user.user_type not in ['advisor', 'manager']:
-            user.user_type = 'advisor'
-        user.is_advisor = True
+        user.user_type = 'admin'
+        user.is_advisor = False
     elif user.user_type == 'manager':
         pass  # Keep as manager
     elif is_advisor or user.user_type == 'advisor':

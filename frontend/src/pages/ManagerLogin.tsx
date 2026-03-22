@@ -24,11 +24,11 @@ const ManagerLogin = () => {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // If already authenticated as manager, redirect
+  // If already authenticated as manager/admin, redirect
   useEffect(() => {
     const userType = localStorage.getItem("user_type");
     const token = localStorage.getItem("access_token");
-    if (token && userType === "manager") {
+    if (token && (userType === "manager" || userType === "admin")) {
       navigate("/manager/dashboard");
     }
   }, [navigate]);
@@ -56,10 +56,10 @@ const ManagerLogin = () => {
         const data = await response.json();
         const userType = data.user.user_type;
 
-        if (userType !== "manager") {
+        if (userType !== "manager" && userType !== "admin") {
           toast.error("Access Denied", {
             description:
-              "This portal is for Managers only. Please use the main ADVISE login.",
+              "This portal is for Managers and Admins only. Please use the main ADVISE login.",
           });
           setLoading(false);
           return;
@@ -70,9 +70,9 @@ const ManagerLogin = () => {
         localStorage.setItem("refresh_token", data.refresh);
         localStorage.setItem("user", JSON.stringify(data.user));
         localStorage.setItem("user_id", data.user.id.toString());
-        localStorage.setItem("user_type", "manager");
+        localStorage.setItem("user_type", userType);
 
-        toast.success("Welcome, Manager!", {
+        toast.success("Welcome!", {
           description: `Signed in as ${data.user.first_name} ${data.user.last_name}`,
         });
 

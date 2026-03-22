@@ -29,11 +29,12 @@ class User(AbstractUser):
     # Profile picture
     profile_picture = models.ImageField(upload_to='profile_pictures/', blank=True, null=True)
     
-    # User type (Student, Advisor, or Manager)
+    # User type (Student, Advisor, Manager, or Django Admin)
     USER_TYPE_CHOICES = [
         ('student', 'Student'),
         ('advisor', 'Advisor'),
         ('manager', 'Manager'),
+        ('admin', 'Admin'),
     ]
     user_type = models.CharField(max_length=10, choices=USER_TYPE_CHOICES, default='student')
     is_advisor = models.BooleanField(default=False)
@@ -110,6 +111,13 @@ class User(AbstractUser):
             import traceback
             traceback.print_exc()
             return None
+
+    def save(self, *args, **kwargs):
+        # Keep Django admin accounts separate from app roles.
+        if self.is_superuser or self.is_staff:
+            self.user_type = 'admin'
+            self.is_advisor = False
+        super().save(*args, **kwargs)
     
     def __str__(self):
         return f"{self.first_name} {self.last_name} ({self.student_id})"

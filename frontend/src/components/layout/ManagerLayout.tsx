@@ -11,7 +11,7 @@ const ManagerLayout = () => {
   useEffect(() => {
     const token    = localStorage.getItem("access_token");
     const userType = localStorage.getItem("user_type");
-    if (!token || userType !== "manager") {
+    if (!token || (userType !== "manager" && userType !== "admin")) {
       navigate("/manager");
     }
   }, [navigate]);

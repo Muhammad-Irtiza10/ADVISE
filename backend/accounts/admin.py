@@ -25,6 +25,7 @@ class UserAdmin(BaseUserAdmin):
             'student': '#2563eb',   # blue
             'advisor': '#16a34a',   # green
             'manager': '#dc2626',   # red
+            'admin': '#7c3aed',     # violet
         }
         colour = colours.get(obj.user_type, '#6b7280')
         return format_html(
@@ -125,6 +126,13 @@ class UserAdmin(BaseUserAdmin):
 
     # ── Auto-set fields on save ────────────────────────────────────────────
     def save_model(self, request, obj, form, change):
+        # Django admins: enforce staff/superuser privileges and verified active account.
+        if obj.user_type == 'admin':
+            obj.is_staff = True
+            obj.is_superuser = True
+            obj.is_email_verified = True
+            obj.is_active = True
+
         # Managers: auto-verify email and keep active
         if obj.user_type == 'manager':
             obj.is_email_verified = True
