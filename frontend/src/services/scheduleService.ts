@@ -2,6 +2,7 @@ import { Section, Term } from "@/types/course";
 import { MOCK_SECTIONS } from "@/data/mockData";
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
+const IS_DEV = import.meta.env.DEV;
 
 // Terms are now fetched from backend API
 // Use fetchTermsFromAPI() to get available terms
@@ -19,7 +20,7 @@ export async function fetchTermsFromAPI(): Promise<Term[]> {
   try {
     const response = await fetch(
       `${API_BASE_URL}/api/schedule/terms/`,
-      { signal: AbortSignal.timeout(5000) }
+      { signal: AbortSignal.timeout(20000) }
     );
 
     if (!response.ok) {
@@ -40,8 +41,11 @@ export async function fetchTermsFromAPI(): Promise<Term[]> {
     return terms;
   } catch (error) {
     console.error("Error fetching terms:", error);
-    // Return default terms as fallback
-    return TERMS;
+    if (IS_DEV) {
+      // Keep local development convenient when backend is down.
+      return TERMS;
+    }
+    throw error;
   }
 }
 
@@ -54,7 +58,7 @@ export async function fetchCoursesFromAPI(termCode: string): Promise<Section[]> 
   try {
     const response = await fetch(
       `${API_BASE_URL}/api/schedule/courses/?term=${termCode}`,
-      { signal: AbortSignal.timeout(10000) } // 10 second timeout for AURAK scraping
+      { signal: AbortSignal.timeout(45000) } // Render cold starts + upstream scraping can be slow
     );
 
     if (!response.ok) {
@@ -82,9 +86,11 @@ export async function fetchCoursesFromAPI(termCode: string): Promise<Section[]> 
       section_key: item.section_key || `${termCode}|${item.course_code}|${item.section_number}`,
     }));
   } catch (error) {
-    console.warn("API unavailable, using mock data:", error);
-    // Fallback to mock data
-    return MOCK_SECTIONS.filter((s) => s.term === termCode);
+    if (IS_DEV) {
+      console.warn("API unavailable, using mock data:", error);
+      return MOCK_SECTIONS.filter((s) => s.term === termCode);
+    }
+    throw error;
   }
 }
 

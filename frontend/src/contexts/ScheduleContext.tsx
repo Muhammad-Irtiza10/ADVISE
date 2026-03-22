@@ -38,10 +38,10 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       });
     } catch (error) {
       console.error("Error fetching courses:", error);
-      // Don't show error toast if we're using mock data fallback
       toast({
-        title: "Using Sample Data",
-        description: "Displaying sample course data for demonstration.",
+        title: "Failed to fetch courses",
+        description: "Could not load live schedule data. Please try again in a moment.",
+        variant: "destructive",
       });
     } finally {
       setIsLoading(false);

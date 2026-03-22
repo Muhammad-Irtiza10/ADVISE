@@ -138,14 +138,17 @@ export default function SeatAvailability() {
   useEffect(() => {
     const loadTerms = async () => {
       try {
-        await fetchTermsFromAPI();
+        const loadedTerms = await fetchTermsFromAPI();
+        if (loadedTerms.length > 0 && !loadedTerms.some((t) => t.id === selectedTerm)) {
+          setSelectedTerm(loadedTerms[0].id);
+        }
       } catch (error) {
         console.error("Error loading terms:", error);
       }
     };
     
     loadTerms();
-  }, []);
+  }, [selectedTerm, setSelectedTerm]);
 
   // Load watchlist from backend
   useEffect(() => {
