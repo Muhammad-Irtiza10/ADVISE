@@ -1,6 +1,8 @@
 import { Section, Term } from "@/types/course";
 import { MOCK_SECTIONS } from "@/data/mockData";
 
+const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
+
 // Terms are now fetched from backend API
 // Use fetchTermsFromAPI() to get available terms
 export let TERMS: Term[] = [
@@ -16,7 +18,7 @@ export let TERMS: Term[] = [
 export async function fetchTermsFromAPI(): Promise<Term[]> {
   try {
     const response = await fetch(
-      "http://localhost:8000/api/schedule/terms/",
+      `${API_BASE_URL}/api/schedule/terms/`,
       { signal: AbortSignal.timeout(5000) }
     );
 
@@ -51,7 +53,7 @@ export async function fetchTermsFromAPI(): Promise<Term[]> {
 export async function fetchCoursesFromAPI(termCode: string): Promise<Section[]> {
   try {
     const response = await fetch(
-      `http://localhost:8000/api/schedule/courses/?term=${termCode}`,
+      `${API_BASE_URL}/api/schedule/courses/?term=${termCode}`,
       { signal: AbortSignal.timeout(10000) } // 10 second timeout for AURAK scraping
     );
 

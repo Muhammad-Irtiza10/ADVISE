@@ -56,6 +56,7 @@ export default function SeatAvailability() {
   const [teaserEmail, setTeaserEmail] = useState("");
   const [teaserPendingSection, setTeaserPendingSection] = useState<Section | null>(null);
   const isTeaserMode = window.location.pathname.startsWith('/teaser');
+  const apiBaseUrl = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
 
   const submitTeaserWatchlist = async () => {
     if (!teaserEmail || !teaserEmail.includes('@') || !teaserPendingSection) {
@@ -165,10 +166,10 @@ export default function SeatAvailability() {
         console.log("[WATCHLIST] User type:", userType);
         console.log("[WATCHLIST] Current student ID:", currentStudentId);
         console.log("[WATCHLIST] Query params:", queryParams);
-        console.log("[WATCHLIST] Full URL:", `http://localhost:8000/api/schedule/watchlist/?term=${selectedTerm}${queryParams}`);
+        console.log("[WATCHLIST] Full URL:", `${apiBaseUrl}/api/schedule/watchlist/?term=${selectedTerm}${queryParams}`);
 
         const response = await fetch(
-          `http://localhost:8000/api/schedule/watchlist/?term=${selectedTerm}${queryParams}`,
+          `${apiBaseUrl}/api/schedule/watchlist/?term=${selectedTerm}${queryParams}`,
           {
             headers: { Authorization: `Bearer ${token}` },
           }
@@ -226,7 +227,7 @@ export default function SeatAvailability() {
           : '';
         
         const response = await fetch(
-          `http://localhost:8000/api/schedule/watchlist/remove/${encodeURIComponent(section.section_key)}/${queryParams}`,
+          `${apiBaseUrl}/api/schedule/watchlist/remove/${encodeURIComponent(section.section_key)}/${queryParams}`,
           {
             method: "DELETE",
             headers: { Authorization: `Bearer ${token}` },
@@ -263,7 +264,7 @@ export default function SeatAvailability() {
           : '';
         
         const response = await fetch(
-          `http://localhost:8000/api/schedule/watchlist/add/${queryParams}`,
+          `${apiBaseUrl}/api/schedule/watchlist/add/${queryParams}`,
           {
             method: "POST",
             headers: {
