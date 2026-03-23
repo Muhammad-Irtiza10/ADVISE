@@ -4,6 +4,57 @@ import { MOCK_SECTIONS } from "@/data/mockData";
 const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
 const IS_DEV = import.meta.env.DEV;
 
+interface RetryOptions {
+  timeoutMs: number;
+  retries: number;
+  initialDelayMs: number;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function isRetriableStatus(status: number): boolean {
+  return status === 408 || status === 425 || status === 429 || (status >= 500 && status <= 599);
+}
+
+function isRetriableNetworkError(error: unknown): boolean {
+  if (error instanceof DOMException) {
+    return error.name === "AbortError" || error.name === "TimeoutError";
+  }
+  return error instanceof TypeError;
+}
+
+async function fetchJsonWithRetry(url: string, options: RetryOptions): Promise<any> {
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= options.retries; attempt++) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(options.timeoutMs) });
+
+      if (!response.ok) {
+        if (isRetriableStatus(response.status) && attempt < options.retries) {
+          const delay = options.initialDelayMs * Math.pow(2, attempt);
+          await sleep(delay);
+          continue;
+        }
+        throw new Error(`Request failed (${response.status} ${response.statusText})`);
+      }
+
+      return await response.json();
+    } catch (error) {
+      lastError = error;
+
+      if (!isRetriableNetworkError(error) || attempt >= options.retries) {
+        break;
+      }
+
+      const delay = options.initialDelayMs * Math.pow(2, attempt);
+      await sleep(delay);
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error("Request failed after retries");
+}
+
 // Terms are now fetched from backend API
 // Use fetchTermsFromAPI() to get available terms
 export let TERMS: Term[] = [
@@ -18,16 +69,11 @@ export let TERMS: Term[] = [
  */
 export async function fetchTermsFromAPI(): Promise<Term[]> {
   try {
-    const response = await fetch(
-      `${API_BASE_URL}/api/schedule/terms/`,
-      { signal: AbortSignal.timeout(20000) }
-    );
-
-    if (!response.ok) {
-      throw new Error(`Failed to fetch terms: ${response.statusText}`);
-    }
-
-    const data = await response.json();
+    const data = await fetchJsonWithRetry(`${API_BASE_URL}/api/schedule/terms/`, {
+      timeoutMs: 20000,
+      retries: 3,
+      initialDelayMs: 2000,
+    });
     
     // Transform API response to Term interface
     const terms = data.map((item: any) => ({
@@ -56,16 +102,11 @@ export async function fetchTermsFromAPI(): Promise<Term[]> {
  */
 export async function fetchCoursesFromAPI(termCode: string): Promise<Section[]> {
   try {
-    const response = await fetch(
-      `${API_BASE_URL}/api/schedule/courses/?term=${termCode}`,
-      { signal: AbortSignal.timeout(45000) } // Render cold starts + upstream scraping can be slow
-    );
-
-    if (!response.ok) {
-      throw new Error(`Failed to fetch courses: ${response.statusText}`);
-    }
-
-    const data = await response.json();
+    const data = await fetchJsonWithRetry(`${API_BASE_URL}/api/schedule/courses/?term=${termCode}`, {
+      timeoutMs: 45000,
+      retries: 2,
+      initialDelayMs: 3000,
+    }); // Render cold starts + upstream scraping can be slow
 
     // The backend returns { sections: [...], term: "...", total_sections: ... }
     const sections = data.sections || [];

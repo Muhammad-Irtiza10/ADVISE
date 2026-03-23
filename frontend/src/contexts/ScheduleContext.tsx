@@ -40,7 +40,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       console.error("Error fetching courses:", error);
       toast({
         title: "Failed to fetch courses",
-        description: "Could not load live schedule data. Please try again in a moment.",
+        description: "Backend may be waking up from sleep. Please wait 20-60 seconds and try again.",
         variant: "destructive",
       });
     } finally {
