@@ -3,6 +3,7 @@ Schedule and Seat Availability Models
 """
 from django.db import models
 from django.conf import settings
+from django.utils import timezone
 
 
 class TermConfiguration(models.Model):
@@ -116,7 +117,7 @@ class SeatSnapshot(models.Model):
     section_key = models.CharField(max_length=100)
     available_seats = models.IntegerField()
     is_full = models.BooleanField()
-    snapshot_time = models.DateTimeField(auto_now_add=True)
+    snapshot_time = models.DateTimeField(default=timezone.now)
     
     class Meta:
         ordering = ['-snapshot_time']

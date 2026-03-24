@@ -5,7 +5,7 @@ Handles fetching schedules from AURAK and detecting seat openings.
 """
 from django.utils import timezone
 from datetime import timedelta
-from .models import SeatWatchlist, SeatSnapshot, TermConfiguration
+from .models import SeatWatchlist, SeatSnapshot, TermConfiguration, PublicSeatWatchlist
 from .email_service import send_seat_opened_notification
 
 
@@ -86,7 +86,7 @@ def check_seat_openings_for_term(term_code: str, fetch_schedule_func):
     notifications_failed = 0
     
     if opened_sections:
-        # Get watchlist items for opened sections
+        # AUTHENTICATED USERS
         watchlist_items = SeatWatchlist.objects.filter(
             term=term_code,
             section_key__in=opened_sections,
@@ -99,6 +99,32 @@ def check_seat_openings_for_term(term_code: str, fetch_schedule_func):
                 # Send email
                 success = send_seat_opened_notification(
                     student_email=item.user.email,
+                    term_name=term_config.term_name,
+                    section_data=section_data
+                )
+                
+                if success:
+                    # Mark as notified
+                    item.is_notified = True
+                    item.last_notified_at = timezone.now()
+                    item.save()
+                    notifications_sent += 1
+                else:
+                    notifications_failed += 1
+
+        # TEASER/PUBLIC USERS
+        public_watchlist_items = PublicSeatWatchlist.objects.filter(
+            term=term_code,
+            section_key__in=opened_sections,
+            is_notified=False
+        )
+        
+        for item in public_watchlist_items:
+            section_data = current_availability.get(item.section_key)
+            if section_data:
+                # Send email to public user
+                success = send_seat_opened_notification(
+                    student_email=item.email,
                     term_name=term_config.term_name,
                     section_data=section_data
                 )

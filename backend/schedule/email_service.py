@@ -1,18 +1,9 @@
 """
 Email Notification Service for Seat Availability
 """
-import smtplib
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
 from datetime import datetime
 from django.conf import settings
-
-
-# Email Configuration
-SMTP_SERVER = "smtp.gmail.com"
-SMTP_PORT = 587
-EMAIL_SENDER = "autoadvise6@gmail.com"
-EMAIL_PASSWORD = "kqgj fvmp ebcx onud"
+from django.core.mail import send_mail
 
 
 def send_seat_opened_notification(student_email: str, term_name: str, section_data: dict) -> bool:
@@ -60,16 +51,14 @@ ADVISE Team
 American University of Ras Al Khaimah
 """
         
-        msg = MIMEMultipart()
-        msg["From"] = EMAIL_SENDER
-        msg["To"] = student_email
-        msg["Subject"] = subject
-        msg.attach(MIMEText(body, "plain"))
-        
-        with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=30) as server:
-            server.starttls()
-            server.login(EMAIL_SENDER, EMAIL_PASSWORD)
-            server.send_message(msg)
+        # Use Django's send_mail which respects EMAIL_BACKEND settings
+        send_mail(
+            subject,
+            body,
+            settings.EMAIL_HOST_USER or 'autoadvise6@gmail.com',
+            [student_email],
+            fail_silently=False
+        )
         
         return True
         
@@ -113,16 +102,14 @@ ADVISE Team
 American University of Ras Al Khaimah
 """
         
-        msg = MIMEMultipart()
-        msg["From"] = EMAIL_SENDER
-        msg["To"] = student_email
-        msg["Subject"] = subject
-        msg.attach(MIMEText(body, "plain"))
-        
-        with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=30) as server:
-            server.starttls()
-            server.login(EMAIL_SENDER, EMAIL_PASSWORD)
-            server.send_message(msg)
+        # Use Django's send_mail which respects EMAIL_BACKEND settings
+        send_mail(
+            subject,
+            body,
+            settings.EMAIL_HOST_USER or 'autoadvise6@gmail.com',
+            [student_email],
+            fail_silently=False
+        )
         
         return True
         

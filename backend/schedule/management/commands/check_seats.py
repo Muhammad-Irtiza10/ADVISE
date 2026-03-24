@@ -7,7 +7,7 @@ Usage:
     python manage.py check_seats  # Check all active terms (default)
 """
 from django.core.management.base import BaseCommand, CommandError
-from schedule.models import TermConfiguration
+from schedule.models import TermConfiguration, SeatSnapshot
 from schedule.seat_checker import check_seat_openings_for_term
 from schedule.views import fetch_schedule_from_aurak
 
@@ -26,10 +26,54 @@ class Command(BaseCommand):
             action='store_true',
             help='Check all active terms',
         )
+        parser.add_argument(
+            '--mock-open-section',
+            type=str,
+            help='Test mode: force one section_key to appear open in fetched data (e.g., "2025FA|ARAB 211|90")',
+        )
+        parser.add_argument(
+            '--mock-open-seats',
+            type=int,
+            default=1,
+            help='Test mode: available seats to inject for --mock-open-section (default: 1)',
+        )
+        parser.add_argument(
+            '--mock-baseline-full',
+            action='store_true',
+            help='Test mode: create an immediate full snapshot (0 seats) before checking to guarantee FULL->AVAILABLE transition',
+        )
 
     def handle(self, *args, **options):
         term_code = options.get('term')
-        check_all = options.get('all')
+        mock_open_section = options.get('mock_open_section')
+        mock_open_seats = options.get('mock_open_seats')
+        mock_baseline_full = options.get('mock_baseline_full')
+
+        mock_term = None
+        mock_state = {'matched': False}
+
+        if mock_open_section:
+            parts = mock_open_section.split('|')
+            if len(parts) != 3:
+                raise CommandError('--mock-open-section must be in format TERM|COURSE CODE|SECTION')
+            mock_term = parts[0]
+            if not term_code:
+                term_code = mock_term
+
+            self.stdout.write(self.style.WARNING(
+                f'🧪 Test mode enabled: forcing {mock_open_section} to {mock_open_seats} seat(s)'
+            ))
+
+            if mock_baseline_full:
+                SeatSnapshot.objects.create(
+                    term=mock_term,
+                    section_key=mock_open_section,
+                    available_seats=0,
+                    is_full=True,
+                )
+                self.stdout.write(self.style.WARNING(
+                    f'🧪 Baseline created: {mock_open_section} set to FULL (0 seats)'
+                ))
 
         # Determine which terms to check
         if term_code:
@@ -46,6 +90,19 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING('⚠ No active terms found'))
                 return
 
+        def fetch_with_optional_mock(term_url, current_term_code):
+            sections = fetch_schedule_from_aurak(term_url, current_term_code)
+            if not mock_open_section or current_term_code != mock_term:
+                return sections
+
+            for section in sections:
+                if section.get('section_key') == mock_open_section:
+                    section['available_seats'] = mock_open_seats
+                    section['is_full'] = mock_open_seats <= 0
+                    mock_state['matched'] = True
+                    break
+            return sections
+
         # Check each term
         total_opened = 0
         total_notifications = 0
@@ -58,7 +115,7 @@ class Command(BaseCommand):
                 # Run seat checking
                 results = check_seat_openings_for_term(
                     term_code=term.term_code,
-                    fetch_schedule_func=fetch_schedule_from_aurak
+                    fetch_schedule_func=fetch_with_optional_mock
                 )
                 
                 # Display results
@@ -108,6 +165,14 @@ class Command(BaseCommand):
         if total_notifications > 0:
             self.stdout.write(f'  Total notifications: {total_notifications}')
         self.stdout.write('='*60)
+
+        if mock_open_section and not mock_state['matched']:
+            self.stdout.write(self.style.WARNING(
+                f'⚠ Test mode section not found in fetched data: {mock_open_section}'
+            ))
+            self.stdout.write(self.style.WARNING(
+                '  Make sure the selected section exists in the active term schedule.'
+            ))
         
         # Next steps
         self.stdout.write('\n💡 Next Steps:')

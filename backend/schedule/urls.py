@@ -10,4 +10,5 @@ urlpatterns = [
     path('seat-history/<str:section_key>/', views.get_seat_history, name='get_seat_history'),
     path('public/watchlist/add/', views.public_add_to_watchlist, name='public_add_to_watchlist'),
     path('test-email/', views.send_test_email, name='send_test_email'),
+    path('scheduler/status/', views.scheduler_status, name='scheduler_status'),
 ]

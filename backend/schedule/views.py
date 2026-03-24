@@ -789,3 +789,101 @@ def public_add_to_watchlist(request):
     serializer = PublicSeatWatchlistSerializer(entry)
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def scheduler_status(request):
+    """
+    Get real-time scheduler status and snapshot statistics.
+    
+    GET /api/schedule/scheduler/status/
+    
+    Returns:
+        - Scheduler status (running/stopped)
+        - Snapshots created in last 5/10/30 minutes
+        - Snapshot trends by term
+        - Latest 10 snapshots
+    """
+    try:
+        from .scheduler import scheduler
+        
+        # Check scheduler status
+        is_running = scheduler is not None and scheduler.running
+        
+        next_run_time = None
+        last_run_time = None
+        if scheduler and scheduler.running:
+            job = scheduler.get_job('seat_check_job')
+            if job:
+                next_run_time = job.next_run_time.isoformat() if job.next_run_time else None
+        
+        # Get snapshot statistics
+        now = timezone.now()
+        
+        # Snapshots by time window
+        snapshots_5min = SeatSnapshot.objects.filter(
+            snapshot_time__gte=now - timedelta(minutes=5)
+        ).count()
+        
+        snapshots_10min = SeatSnapshot.objects.filter(
+            snapshot_time__gte=now - timedelta(minutes=10)
+        ).count()
+        
+        snapshots_30min = SeatSnapshot.objects.filter(
+            snapshot_time__gte=now - timedelta(minutes=30)
+        ).count()
+        
+        snapshots_24h = SeatSnapshot.objects.filter(
+            snapshot_time__gte=now - timedelta(hours=24)
+        ).count()
+        
+        total_snapshots = SeatSnapshot.objects.count()
+        
+        # Term breakdown
+        term_stats = []
+        for term in TermConfiguration.objects.filter(is_active=True):
+            term_snapshots = SeatSnapshot.objects.filter(term=term.term_code)
+            recent = term_snapshots.filter(
+                snapshot_time__gte=now - timedelta(minutes=10)
+            )
+            
+            latest = term_snapshots.order_by('-snapshot_time').first()
+            
+            term_stats.append({
+                'term': term.term_code,
+                'term_name': term.term_name,
+                'total_snapshots': term_snapshots.count(),
+                'snapshots_10min': recent.count(),
+                'unique_sections': term_snapshots.values('section_key').distinct().count(),
+                'latest_snapshot': latest.snapshot_time.isoformat() if latest else None,
+            })
+        
+        # Latest snapshots
+        latest_snapshots = SeatSnapshot.objects.order_by('-snapshot_time')[:10].values(
+            'section_key', 'available_seats', 'is_full', 'snapshot_time', 'term'
+        )
+        
+        return Response({
+            'status': 'success',
+            'scheduler': {
+                'is_running': is_running,
+                'next_run': next_run_time,
+                'interval_minutes': 5,
+            },
+            'snapshots': {
+                'total': total_snapshots,
+                'last_5_minutes': snapshots_5min,
+                'last_10_minutes': snapshots_10min,
+                'last_30_minutes': snapshots_30min,
+                'last_24_hours': snapshots_24h,
+            },
+            'terms': term_stats,
+            'latest_snapshots': list(latest_snapshots),
+        }, status=status.HTTP_200_OK)
+        
+    except Exception as e:
+        return Response({
+            'status': 'error',
+            'message': str(e),
+        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
