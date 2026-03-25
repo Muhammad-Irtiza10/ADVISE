@@ -33,9 +33,9 @@ export default function SeatAvailability() {
     fetchCourses,
     isLoading,
     courseSelections,
-    addCourse,
     removeCourse,
     updatePreference,
+    setCourseSelections,
   } = useScheduleState();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -100,7 +100,11 @@ export default function SeatAvailability() {
 
   const filtered = useMemo(() => {
     let result = sections;
-    if (!showFull) result = result.filter((s) => !s.is_full);
+    if (showFull) {
+      result = result.filter((s) => s.is_full);
+    } else {
+      result = result.filter((s) => !s.is_full);
+    }
     if (search) {
       const q = search.toLowerCase();
       result = result.filter(
@@ -376,6 +380,40 @@ export default function SeatAvailability() {
     });
   };
 
+  const getAutoPreferencesForCourse = (courseCode: string) => {
+    const courseSections = sections.filter((s) => s.course_code === courseCode);
+    const instructors = Array.from(new Set(courseSections.map((s) => s.teacher).filter(Boolean)));
+
+    if (instructors.length !== 1) {
+      return { instructor: null, day_pattern: null };
+    }
+
+    const onlyInstructor = instructors[0];
+    const dayPatterns = Array.from(
+      new Set(
+        courseSections
+          .filter((s) => s.teacher === onlyInstructor)
+          .map((s) => getDayPattern(parseTimeSlots(s.day_time_raw)))
+      )
+    ).filter((pattern) => pattern !== "No Schedule");
+
+    if (dayPatterns.length === 1) {
+      return { instructor: onlyInstructor, day_pattern: dayPatterns[0] };
+    }
+
+    return { instructor: onlyInstructor, day_pattern: null };
+  };
+
+  const handleAddCourse = (courseCode: string) => {
+    if (courseSelections[courseCode]) return;
+
+    const defaults = getAutoPreferencesForCourse(courseCode);
+    setCourseSelections((prev) => ({
+      ...prev,
+      [courseCode]: defaults,
+    }));
+  };
+
   const allPrefsSelected = Object.values(courseSelections).every((p) => p.instructor && p.day_pattern);
   const hasSelections = Object.keys(courseSelections).length > 0;
 
@@ -613,7 +651,7 @@ export default function SeatAvailability() {
             </div>
             <div className="flex items-center gap-2">
               <Switch checked={showFull} onCheckedChange={setShowFull} />
-              <span className="text-sm text-muted-foreground">Show full sections</span>
+              <span className="text-sm text-muted-foreground">Show only full sections</span>
             </div>
           </div>
 
@@ -671,7 +709,7 @@ export default function SeatAvailability() {
                           variant="ghost"
                           onClick={() => {
                             if (!courseSelections[section.course_code]) {
-                              addCourse(section.course_code);
+                              handleAddCourse(section.course_code);
                             }
                           }}
                           disabled={!!courseSelections[section.course_code]}

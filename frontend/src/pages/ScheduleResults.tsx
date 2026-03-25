@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { ScheduleOption } from "@/types/course";
 import { Button } from "@/components/ui/button";
@@ -15,8 +15,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ChevronLeft, ChevronRight, AlertCircle, Download, CalendarDays, List, Trash2 } from "lucide-react";
 import { parseTimeSlots, timeToMinutes, getDayPattern } from "@/services/scheduleService";
+import { useToast } from "@/hooks/use-toast";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import html2canvas from "html2canvas";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const HOURS = Array.from({ length: 13 }, (_, i) => i + 8); // 8AM to 8PM
@@ -58,9 +60,11 @@ export default function ScheduleResults() {
   const [exportMeta, setExportMeta] = useState<ScheduleExportMeta | null>(null);
   const [showClearDialog, setShowClearDialog] = useState(false);
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const calendarExportRef = useRef<HTMLDivElement | null>(null);
   const isTeaser = window.location.pathname.includes('/teaser');
   const userType = isTeaser ? "student" : localStorage.getItem("user_type") || "student";
-  const canClearSchedules = isTeaser || userType === "advisor";
+  const canClearSchedules = isTeaser || userType === "advisor" || userType === "student";
 
   useEffect(() => {
     const data = sessionStorage.getItem("scheduleResults");
@@ -171,6 +175,48 @@ export default function ScheduleResults() {
     doc.save(`schedule-${currentIndex + 1}.pdf`);
   };
 
+  const exportCalendarAsImage = async () => {
+    if (view !== "calendar") {
+      toast({
+        title: "Switch to Calendar View",
+        description: "Open the calendar view first, then export the image.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const node = calendarExportRef.current;
+    if (!node) {
+      toast({
+        title: "Calendar Not Ready",
+        description: "Please try again in a moment.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      const canvas = await html2canvas(node, {
+        backgroundColor: "#0b1220",
+        scale: 2,
+        useCORS: true,
+      });
+
+      const imageUrl = canvas.toDataURL("image/png");
+      const link = document.createElement("a");
+      link.href = imageUrl;
+      link.download = `schedule-${currentIndex + 1}-calendar.png`;
+      link.click();
+    } catch (error) {
+      console.error("Failed to export calendar image:", error);
+      toast({
+        title: "Export Failed",
+        description: "Could not download calendar image. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
   const clearGeneratedSchedules = () => {
     sessionStorage.removeItem("scheduleResults");
     sessionStorage.removeItem("scheduleResultsMeta");
@@ -243,6 +289,9 @@ export default function ScheduleResults() {
           </Button>
           <Button variant="outline" size="sm" onClick={exportPDF}>
             <Download className="h-4 w-4 mr-1" /> PDF
+          </Button>
+          <Button variant="outline" size="sm" onClick={exportCalendarAsImage}>
+            <Download className="h-4 w-4 mr-1" /> Calendar Image
           </Button>
           <div className="flex bg-secondary rounded-lg p-0.5">
             <button
@@ -335,7 +384,7 @@ export default function ScheduleResults() {
         </div>
       ) : (
         /* Calendar view */
-        <div className="glass-card overflow-hidden">
+        <div ref={calendarExportRef} className="glass-card overflow-hidden">
           <div className="overflow-x-auto">
             <div className="min-w-[700px]">
               {/* Day headers */}
