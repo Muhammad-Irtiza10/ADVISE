@@ -39,11 +39,17 @@ from .services.email_service import (
 # ========================================
 
 def get_advisor_for_user(user):
-    """Get Advisor object for a user"""
-    try:
-        return Advisor.objects.get(user=user)
-    except Advisor.DoesNotExist:
-        return None
+    """Resolve advisor profile for authenticated user with safe fallback by email."""
+    advisor = Advisor.objects.filter(user_id=getattr(user, 'id', None)).first()
+    if advisor:
+        return advisor
+
+    # In some environments account IDs can drift while email remains stable.
+    email = (getattr(user, 'email', '') or '').strip().lower()
+    if email:
+        return Advisor.objects.filter(user__email__iexact=email).first()
+
+    return None
 
 
 def get_assigned_advisor_for_student(student):
@@ -63,6 +69,26 @@ def get_assigned_advisor_for_student(student):
     
     # Fallback: Return first active advisor
     return Advisor.objects.filter(is_active=True).first()
+
+
+def get_student_owned_appointment(request_user, appointment_id):
+    """Resolve appointment by ID and verify the requester is the owning student.
+
+    Some environments can surface ownership mismatches if the authenticated user
+    object differs while email is the same; we allow email fallback safely.
+    """
+    appointment = Appointment.objects.select_related('student', 'advisor__user').filter(id=appointment_id).first()
+    if not appointment:
+        return None, Response({'error': 'Appointment not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    req_email = (getattr(request_user, 'email', '') or '').strip().lower()
+    apt_email = (getattr(appointment.student, 'email', '') or '').strip().lower()
+    is_owner = appointment.student_id == request_user.id or (req_email and apt_email and req_email == apt_email)
+
+    if not is_owner:
+        return None, Response({'error': 'You are not allowed to modify this appointment'}, status=status.HTTP_403_FORBIDDEN)
+
+    return appointment, None
 
 
 # ========================================
@@ -391,7 +417,9 @@ def get_my_appointments(request):
 @permission_classes([IsAuthenticated])
 def cancel_appointment(request, appointment_id):
     """Cancel a pending/confirmed appointment — requires reason; blocked within 15 minutes"""
-    appointment = get_object_or_404(Appointment, id=appointment_id, student=request.user)
+    appointment, error_response = get_student_owned_appointment(request.user, appointment_id)
+    if error_response:
+        return error_response
 
     if appointment.status not in ['pending', 'confirmed', 'reschedule_pending']:
         return Response(
@@ -669,11 +697,17 @@ def get_my_schedule(request):
 # ========================================
 
 def get_advisor_for_user(user):
-    """Helper function to get Advisor object for a user"""
-    try:
-        return Advisor.objects.get(user=user, is_active=True)
-    except Advisor.DoesNotExist:
-        return None
+    """Resolve advisor profile for authenticated user with safe fallback by email."""
+    advisor = Advisor.objects.filter(user_id=getattr(user, 'id', None)).first()
+    if advisor:
+        return advisor
+
+    # In some environments account IDs can drift while email remains stable.
+    email = (getattr(user, 'email', '') or '').strip().lower()
+    if email:
+        return Advisor.objects.filter(user__email__iexact=email).first()
+
+    return None
 
 
 @api_view(['POST'])
@@ -690,9 +724,11 @@ def reschedule_appointment(request, appointment_id):
         "reschedule_reason": "Conflict with class"
     }
     """
-    appointment = get_object_or_404(Appointment, id=appointment_id, student=request.user)
+    appointment, error_response = get_student_owned_appointment(request.user, appointment_id)
+    if error_response:
+        return error_response
     
-    if appointment.status not in ['pending', 'confirmed']:
+    if appointment.status not in ['pending', 'confirmed', 'reschedule_pending']:
         return Response(
             {'error': 'Cannot reschedule this appointment'},
             status=status.HTTP_400_BAD_REQUEST
@@ -966,7 +1002,20 @@ def download_meeting_notes(request, appointment_id):
     Download meeting notes file for a completed appointment
     GET /api/advising/appointments/<id>/notes/download/
     """
-    appointment = get_object_or_404(Appointment, id=appointment_id, student=request.user)
+    appointment = get_object_or_404(
+        Appointment.objects.select_related('student', 'advisor__user'),
+        id=appointment_id,
+    )
+
+    advisor = get_advisor_for_user(request.user)
+    is_student_owner = appointment.student_id == request.user.id
+    is_advisor_owner = bool(advisor and appointment.advisor_id == advisor.id)
+
+    if not (is_student_owner or is_advisor_owner):
+        return Response(
+            {'error': 'You are not allowed to download notes for this appointment'},
+            status=status.HTTP_403_FORBIDDEN
+        )
     
     if appointment.status != 'completed':
         return Response(
@@ -982,7 +1031,7 @@ def download_meeting_notes(request, appointment_id):
     
     # Return file URL for frontend to download
     return Response({
-        'file_url': appointment.meeting_notes_file.url,
+        'file_url': request.build_absolute_uri(appointment.meeting_notes_file.url),
         'file_name': appointment.meeting_notes_file.name.split('/')[-1]
     })
 
@@ -1410,7 +1459,7 @@ def sync_rsvp(request):
     """
     POST /api/advising/rsvp/sync/
     Polls the advising inbox for calendar Accept/Decline replies.
-    • Accepted  → log only
+    • Accepted  → advisor acceptance confirms pending appointment
     • Declined  → cancel appointment + send ICS CANCEL to both parties
     """
     stats = sync_rsvp_from_inbox()

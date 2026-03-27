@@ -466,10 +466,13 @@ def get_gpa_calculator_data(request):
                 credits_val = float(credits)
             except (ValueError, TypeError):
                 continue
+
+            # Count all completed credits as earned credits
+            # (including transfer/satisfactory/non-GPA grades).
+            total_credits += credits_val
             
             # Handle S/U grades (pass/fail - don't count in GPA but add to credits)
             if grade in ['S', 'U']:
-                total_credits += credits_val
                 continue
             
             # Only count letter grades in GPA
@@ -487,7 +490,6 @@ def get_gpa_calculator_data(request):
                     qp = credits_val * GRADE_POINTS[grade]
             
             total_quality_points += qp
-            total_credits += credits_val
             gpa_credits += credits_val
         
         # Calculate CGPA

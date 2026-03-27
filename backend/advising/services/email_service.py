@@ -17,6 +17,7 @@ import imaplib
 import email as email_lib
 import datetime
 import re
+from email.utils import parseaddr
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.base import MIMEBase
@@ -549,7 +550,7 @@ def sync_rsvp_from_inbox():
     """
     Scan the advising inbox for unread calendar-reply emails (METHOD:REPLY).
 
-    • ACCEPTED → log only (appointment already confirmed)
+    • ACCEPTED → if advisor accepted and appointment is pending, mark confirmed and email confirmation
     • DECLINED → cancel appointment + send ICS CANCEL to all parties
                  + if advisor declined, also send a plain notice to student
 
@@ -585,9 +586,31 @@ def sync_rsvp_from_inbox():
                 if not ics_payload:
                     continue
 
-                event_uid      = _parse_ics_field(ics_payload, "UID")
-                partstat       = _parse_ics_partstat(ics_payload)
-                attendee_email = _parse_ics_attendee_email(ics_payload)
+                event_uid = _parse_ics_field(ics_payload, "UID")
+                sender_email = parseaddr(msg.get("From", ""))[1].strip().lower()
+
+                attendee_partstats = _parse_ics_attendee_partstats(ics_payload)
+                attendee_email = None
+                partstat = None
+
+                # Prefer the RSVP status belonging to the actual sender.
+                if sender_email:
+                    for email_addr, status_val in attendee_partstats:
+                        if email_addr and email_addr.lower() == sender_email:
+                            attendee_email = email_addr
+                            partstat = status_val
+                            break
+
+                # Fallback: pick the first actionable ATTENDEE status.
+                if not partstat:
+                    for email_addr, status_val in attendee_partstats:
+                        if status_val in ("ACCEPTED", "DECLINED"):
+                            attendee_email = email_addr
+                            partstat = status_val
+                            break
+
+                if not attendee_email and sender_email:
+                    attendee_email = sender_email
 
                 if not event_uid or not partstat:
                     continue
@@ -604,48 +627,64 @@ def sync_rsvp_from_inbox():
 
                 if partstat.upper() == "ACCEPTED":
                     stats["accepted"] += 1
-                    print(f"[RSVP] ✓ Accepted — apt #{appointment.id} by {attendee_email}")
+                    is_advisor = (
+                        attendee_email
+                        and attendee_email.lower() == appointment.advisor.user.email.lower()
+                    )
+
+                    if is_advisor and appointment.status in ("pending", "reschedule_pending"):
+                        appointment.status = "confirmed"
+                        appointment.save(update_fields=["status"])
+                        try:
+                            send_appointment_confirmation(appointment)
+                        except Exception as e:
+                            print(
+                                f"[RSVP] Confirmed apt #{appointment.id} but failed to send "
+                                f"confirmation email: {e}"
+                            )
+                        print(
+                            f"[RSVP] ✓ Accepted — apt #{appointment.id} by advisor "
+                            f"{attendee_email}; status set to confirmed"
+                        )
+                    else:
+                        print(f"[RSVP] ✓ Accepted — apt #{appointment.id} by {attendee_email}")
 
                 elif partstat.upper() == "DECLINED":
                     stats["declined"] += 1
                     print(f"[RSVP] ✗ Declined — apt #{appointment.id} by {attendee_email}")
 
-                    if appointment.status in ("confirmed", "pending"):
+                    if appointment.status in ("confirmed", "pending", "reschedule_pending"):
                         is_student = (
                             attendee_email
                             and attendee_email.lower() == appointment.student.email.lower()
                         )
-                        appointment.status = "cancelled"
-                        appointment.rejection_reason = (
-                            f"Calendar invite declined by "
-                            f"{'student' if is_student else 'advisor'} "
-                            f"({attendee_email})"
-                        )
-                        appointment.save()
-
-                        # Send ICS CANCEL to remove from everyone's calendar
-                        send_appointment_cancellation(
-                            appointment,
-                            reason=f"Calendar invite declined by {attendee_email}.",
-                        )
-
-                        # If advisor declined, also send a plain-language note to student
-                        if not is_student:
-                            _send(
-                                [appointment.student.email],
-                                f"Your appointment on {_fmt_date(appointment.date)} was declined",
-                                f"""Dear {_student_name(appointment)},
-
-Your advisor declined the calendar invite for your appointment on \
-{_fmt_date(appointment.date)} at {_fmt_time(appointment.time)}.
-
-The appointment has been cancelled. Please log in to the AURAK Advising Portal \
-to book a new slot.
-
-Best regards,
-AURAK Advising System
-""",
+                        if is_student:
+                            appointment.status = "cancelled"
+                            appointment.rejection_reason = (
+                                f"Calendar invite declined by student ({attendee_email})"
                             )
+                            appointment.save(update_fields=["status", "rejection_reason"])
+
+                            # Student declined: cancel meeting for all participants.
+                            send_appointment_cancellation(
+                                appointment,
+                                reason=f"Calendar invite declined by student ({attendee_email}).",
+                            )
+                        else:
+                            appointment.status = "rejected"
+                            appointment.rejection_reason = (
+                                f"Calendar invite declined by advisor ({attendee_email})"
+                            )
+                            appointment.save(update_fields=["status", "rejection_reason"])
+
+                            # Advisor declined: send student rejection email + ICS cancel.
+                            try:
+                                send_appointment_rejection(appointment)
+                            except Exception as e:
+                                print(
+                                    f"[RSVP] Rejected apt #{appointment.id} but failed to send "
+                                    f"rejection email: {e}"
+                                )
 
                 mail.store(uid_bytes, "+FLAGS", "\\Seen")
 
@@ -671,7 +710,7 @@ AURAK Advising System
 
 def _parse_ics_field(ics_text, field_name):
     """Extract plain value from 'FIELD:value' line."""
-    for line in ics_text.splitlines():
+    for line in _unfold_ics_lines(ics_text):
         m = re.match(rf"^{field_name}[^:]*:(.+)$", line.strip(), re.IGNORECASE)
         if m:
             return m.group(1).strip()
@@ -680,20 +719,46 @@ def _parse_ics_field(ics_text, field_name):
 
 def _parse_ics_partstat(ics_text):
     """Extract PARTSTAT= from any ATTENDEE line."""
-    for line in ics_text.splitlines():
-        if line.strip().upper().startswith("ATTENDEE"):
-            m = re.search(r"PARTSTAT=([A-Z\-]+)", line, re.IGNORECASE)
-            if m:
-                return m.group(1)
+    attendees = _parse_ics_attendee_partstats(ics_text)
+    if attendees:
+        return attendees[0][1]
     return None
 
 
 def _parse_ics_attendee_email(ics_text):
     """Extract mailto: address from ATTENDEE line."""
-    for line in ics_text.splitlines():
-        if line.strip().upper().startswith("ATTENDEE"):
-            m = re.search(r"mailto:(.+)$", line, re.IGNORECASE)
-            if m:
-                return m.group(1).strip()
+    attendees = _parse_ics_attendee_partstats(ics_text)
+    if attendees:
+        return attendees[0][0]
     return None
+
+
+def _parse_ics_attendee_partstats(ics_text):
+    """Extract [(email, PARTSTAT)] from ATTENDEE lines."""
+    results = []
+    for line in _unfold_ics_lines(ics_text):
+        line_stripped = line.strip()
+        if not line_stripped.upper().startswith("ATTENDEE"):
+            continue
+        status_match = re.search(r"PARTSTAT=([A-Z\-]+)", line_stripped, re.IGNORECASE)
+        email_match = re.search(r"mailto:([^;\s]+)", line_stripped, re.IGNORECASE)
+        if status_match:
+            results.append(
+                (
+                    email_match.group(1).strip().lower() if email_match else None,
+                    status_match.group(1).upper(),
+                )
+            )
+    return results
+
+
+def _unfold_ics_lines(ics_text):
+    """Unfold RFC5545 folded lines (continuation starts with space or tab)."""
+    unfolded = []
+    for raw_line in ics_text.splitlines():
+        if (raw_line.startswith(" ") or raw_line.startswith("\t")) and unfolded:
+            unfolded[-1] += raw_line[1:]
+        else:
+            unfolded.append(raw_line)
+    return unfolded
 

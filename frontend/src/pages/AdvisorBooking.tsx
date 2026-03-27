@@ -215,6 +215,7 @@ const AdvisorBooking = () => {
   // ── Past Appointments Filter ──────────────────────────────────────────────
   const [pastFilterMonth, setPastFilterMonth] = useState("");
   const [pastSortOrder, setPastSortOrder] = useState<"asc" | "desc">("desc");
+  const [showCompletedOnly, setShowCompletedOnly] = useState(false);
 
   // ── Loading ───────────────────────────────────────────────────────────────
   const [loading, setLoading] = useState(false);
@@ -222,12 +223,34 @@ const AdvisorBooking = () => {
   // =================== LIFECYCLE ===================
 
   useEffect(() => {
+    const runRsvpSync = () => {
+      fetch(`${API_BASE}/advising/rsvp/sync/`, {
+        method: "POST",
+        headers: authHeaders(),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if ((d.accepted || 0) > 0 || (d.declined || 0) > 0) {
+            fetchAppointments();
+          }
+        })
+        .catch(() => {});
+    };
+
     fetchMyAdvisor();
     fetchPublicHolidays();
     fetchAppointments();
     fetchWeeklySchedules();
     fetchOtherWeeklyCommitments();
     fetchStudentBusySlots();
+
+    // Keep RSVP-driven status and email actions near real-time.
+    runRsvpSync();
+    const rsvpSyncInterval = window.setInterval(runRsvpSync, 30000);
+
+    return () => {
+      window.clearInterval(rsvpSyncInterval);
+    };
   }, []);
 
   useEffect(() => {
@@ -251,6 +274,11 @@ const AdvisorBooking = () => {
       return assignedAdvisor.substitute_advisor.id;
     }
     return assignedAdvisor.id;
+  };
+  const refreshSlotsForSelectedDate = async () => {
+    const advisorId = getEffectiveAdvisorId();
+    if (!selectedDate || !advisorId) return;
+    await fetchAvailableSlots(advisorId);
   };
 
   const isHoliday = (date: Date) =>
@@ -410,6 +438,7 @@ const AdvisorBooking = () => {
         setColleagueEmails([]);
         setAvailableSlots([]);
         fetchAppointments();
+        refreshSlotsForSelectedDate();
       } else {
         let errMsg = "Unable to book";
         try {
@@ -444,6 +473,7 @@ const AdvisorBooking = () => {
         setShowCancelDialog(false);
         setCancelReason("");
         fetchAppointments();
+        refreshSlotsForSelectedDate();
       } else {
         let errMsg = "Failed to cancel";
         try {
@@ -486,6 +516,7 @@ const AdvisorBooking = () => {
         setRescheduleReason("");
         setRescheduleSlots([]);
         fetchAppointments();
+        refreshSlotsForSelectedDate();
       } else {
         const err = await res.json();
         toast({ title: "Reschedule Failed", description: err.error || err.message || "Cannot reschedule", variant: "destructive" });
@@ -515,6 +546,7 @@ const AdvisorBooking = () => {
         setFeedbackRating(0);
         setFeedbackComment("");
         fetchAppointments();
+        refreshSlotsForSelectedDate();
       } else {
         const err = await res.json();
         toast({ title: "Error", description: err.message || "Failed to submit feedback", variant: "destructive" });
@@ -572,6 +604,7 @@ const AdvisorBooking = () => {
         setNewWeeklyEnd("");
         setNewWeeklyName("");
         fetchWeeklySchedules();
+        refreshSlotsForSelectedDate();
       } else {
         toast({ title: "Error", description: "Failed to add schedule", variant: "destructive" });
       }
@@ -591,6 +624,7 @@ const AdvisorBooking = () => {
       if (res.ok) {
         toast({ title: "Deleted", description: "Schedule entry removed" });
         fetchWeeklySchedules();
+        refreshSlotsForSelectedDate();
       }
     } catch {
       toast({ title: "Error", description: "Failed to delete", variant: "destructive" });
@@ -624,6 +658,7 @@ const AdvisorBooking = () => {
         setNewOtherEnd("");
         setNewOtherName("");
         fetchOtherWeeklyCommitments();
+        refreshSlotsForSelectedDate();
       } else {
         toast({ title: "Error", description: "Failed to add commitment", variant: "destructive" });
       }
@@ -643,6 +678,7 @@ const AdvisorBooking = () => {
       if (res.ok) {
         toast({ title: "Deleted", description: "Commitment removed" });
         fetchOtherWeeklyCommitments();
+        refreshSlotsForSelectedDate();
       }
     } catch {
       toast({ title: "Error", description: "Failed to delete", variant: "destructive" });
@@ -676,6 +712,7 @@ const AdvisorBooking = () => {
         setNewBusyName("");
         setNewBusyNotes("");
         fetchStudentBusySlots();
+        refreshSlotsForSelectedDate();
       } else {
         toast({ title: "Error", description: "Failed to add event", variant: "destructive" });
       }
@@ -695,6 +732,7 @@ const AdvisorBooking = () => {
       if (res.ok) {
         toast({ title: "Deleted", description: "Event removed" });
         fetchStudentBusySlots();
+        refreshSlotsForSelectedDate();
       }
     } catch {
       toast({ title: "Error", description: "Failed to delete", variant: "destructive" });
@@ -721,6 +759,7 @@ const AdvisorBooking = () => {
         setShowScheduleUploadDialog(false);
         setScheduleUploadFile(null);
         fetchWeeklySchedules();
+        refreshSlotsForSelectedDate();
       } else {
         const err = await res.json();
         toast({ title: "Upload Failed", description: err.error || "Unable to upload", variant: "destructive" });
@@ -749,12 +788,13 @@ const AdvisorBooking = () => {
   today.setHours(0, 0, 0, 0);
 
   const upcomingAppointments = appointments
-    .filter((a) => a.status === "confirmed")
+    .filter((a) => ["pending", "confirmed", "reschedule_pending"].includes(a.status))
     .filter((a) => new Date(a.date) >= today)
     .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
 
   const filteredPastAppointments = appointments
     .filter((a) => ["completed", "cancelled", "absent", "no_show", "rejected"].includes(a.status))
+    .filter((a) => !showCompletedOnly || a.status === "completed")
     .filter((a) => !pastFilterMonth || a.date.startsWith(pastFilterMonth))
     .sort((a, b) => {
       const cmp = `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`);
@@ -1556,6 +1596,15 @@ const AdvisorBooking = () => {
                     </Button>
                   )}
                 </div>
+                <Label className="flex items-center gap-2 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showCompletedOnly}
+                    onChange={(e) => setShowCompletedOnly(e.target.checked)}
+                    className="h-3.5 w-3.5"
+                  />
+                  Show Completed Appointments Only
+                </Label>
                 <Select
                   value={pastSortOrder}
                   onValueChange={(v: "asc" | "desc") => setPastSortOrder(v)}

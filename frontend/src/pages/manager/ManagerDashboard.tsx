@@ -233,14 +233,14 @@ const StarRating = ({ rating }: { rating: number }) => (
 
 const StatusBadge = ({ status }: { status: string }) => {
   const map: Record<string, string> = {
-    completed: "bg-emerald-900/40 text-emerald-400 border-emerald-800/40",
-    confirmed: "bg-blue-900/40 text-blue-400 border-blue-800/40",
-    pending: "bg-amber-900/40 text-amber-400 border-amber-800/40",
-    cancelled: "bg-red-900/40 text-red-400 border-red-800/40",
-    rejected: "bg-red-900/40 text-red-400 border-red-800/40",
-    absent: "bg-slate-800 text-slate-400 border-slate-700",
+    completed: "bg-emerald-500/20 text-emerald-200 border-emerald-300/35",
+    confirmed: "bg-sky-500/20 text-sky-200 border-sky-300/35",
+    pending: "bg-amber-500/20 text-amber-200 border-amber-300/35",
+    cancelled: "bg-rose-500/20 text-rose-100 border-rose-300/40",
+    rejected: "bg-rose-500/20 text-rose-100 border-rose-300/40",
+    absent: "bg-rose-950/30 text-rose-100/80 border-rose-300/25",
   };
-  const cls = map[status] || "bg-slate-800 text-slate-400 border-slate-700";
+  const cls = map[status] || "bg-rose-950/30 text-rose-100/80 border-rose-300/25";
   return (
     <span
       className={`px-2 py-0.5 rounded-full text-[11px] font-medium border capitalize ${cls}`}
@@ -260,12 +260,12 @@ const SectionTitle = ({
   count?: number;
 }) => (
   <div className="flex items-center gap-2 mb-4">
-    <div className="p-1.5 rounded-lg bg-red-900/30 border border-red-800/40">
-      <Icon className="w-4 h-4 text-red-400" />
+    <div className="p-1.5 rounded-lg bg-rose-400/20 border border-rose-300/35">
+      <Icon className="w-4 h-4 text-rose-200" />
     </div>
-    <h3 className="text-white font-semibold text-base">{title}</h3>
+    <h3 className="text-rose-50 font-semibold text-base">{title}</h3>
     {count !== undefined && (
-      <span className="ml-auto text-xs text-slate-500 bg-slate-800 px-2 py-0.5 rounded-full border border-slate-700">
+      <span className="ml-auto text-xs text-rose-100/80 bg-rose-950/35 px-2 py-0.5 rounded-full border border-rose-300/25">
         {count} records
       </span>
     )}
@@ -702,18 +702,18 @@ const ManagerDashboard = () => {
     color?: "red" | "emerald" | "blue" | "amber";
   }) => {
     const colorMap = {
-      red: "bg-red-900/30 border-red-800/40 text-red-400",
-      emerald: "bg-emerald-900/30 border-emerald-800/40 text-emerald-400",
-      blue: "bg-blue-900/30 border-blue-800/40 text-blue-400",
-      amber: "bg-amber-900/30 border-amber-800/40 text-amber-400",
+      red: "bg-rose-400/20 border-rose-300/35 text-rose-100",
+      emerald: "bg-emerald-500/18 border-emerald-300/30 text-emerald-100",
+      blue: "bg-sky-500/18 border-sky-300/30 text-sky-100",
+      amber: "bg-amber-500/20 border-amber-300/35 text-amber-100",
     };
     return (
-      <div className="glass rounded-xl p-4 border border-slate-800/60 hover:border-red-900/40 transition-all bento-card">
+      <div className="glass rounded-xl p-4 border border-rose-300/20 hover:border-rose-300/40 transition-all bento-card">
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-slate-400 text-xs mb-1">{label}</p>
-            <p className="text-white text-2xl font-bold">{value}</p>
-            {sub && <p className="text-slate-500 text-xs mt-1">{sub}</p>}
+            <p className="text-rose-100/75 text-xs mb-1">{label}</p>
+            <p className="text-rose-50 text-2xl font-bold">{value}</p>
+            {sub && <p className="text-rose-100/60 text-xs mt-1">{sub}</p>}
           </div>
           <div className={`p-2 rounded-lg border ${colorMap[color]}`}>
             <Icon className="w-5 h-5" />
@@ -739,23 +739,23 @@ const ManagerDashboard = () => {
   // ─────────────────────────────────────────────────────────────────────────
 
   return (
-    <div className="min-h-screen p-6 max-w-screen-2xl mx-auto">
+    <div className="manager-dashboard-theme min-h-screen p-6 max-w-screen-2xl mx-auto rounded-2xl">
       {/* Page header */}
       <div className="mb-6">
         <h1
-          className="text-2xl font-bold text-white glitch-text mb-1"
+          className="text-2xl font-bold text-rose-50 glitch-text mb-1"
           data-text="Manager Dashboard"
         >
           Manager Dashboard
         </h1>
-        <p className="text-slate-400 text-sm">
+        <p className="text-rose-100/75 text-sm">
           Centralized view of all advising operations — sessions, notes, leaves, reports, and holidays.
         </p>
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         {/* ── Tab Bar ──────────────────────────────────────────────────── */}
-        <TabsList className="bg-[#0d0203]/80 border border-red-900/30 p-1 h-auto rounded-xl flex-wrap gap-1">
+        <TabsList className="bg-rose-950/45 border border-rose-300/25 p-1 h-auto rounded-xl flex-wrap gap-1">
           {[
             { value: "overview", icon: BarChart2, label: "Dashboard Overview" },
             { value: "notes", icon: BookOpen, label: "Meeting Notes" },
@@ -767,8 +767,8 @@ const ManagerDashboard = () => {
             <TabsTrigger
               key={value}
               value={value}
-              className="data-[state=active]:bg-red-700 data-[state=active]:text-white
-                         text-slate-400 hover:text-slate-200 px-4 py-2 rounded-lg
+              className="data-[state=active]:bg-rose-400 data-[state=active]:text-rose-950
+                         text-rose-100/75 hover:text-rose-50 hover:bg-rose-500/20 px-4 py-2 rounded-lg
                          flex items-center gap-2 text-sm transition-all"
             >
               <Icon className="w-4 h-4" />
@@ -782,12 +782,12 @@ const ManagerDashboard = () => {
             ══════════════════════════════════════════════════════════════════ */}
         <TabsContent value="overview" className="space-y-6">
           <div className="flex items-center justify-between">
-            <p className="text-slate-400 text-sm">Live operational overview</p>
+            <p className="text-rose-100/75 text-sm">Live operational overview</p>
             <button
               onClick={fetchOverview}
               disabled={overviewLoading}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-slate-400
-                         hover:text-white hover:bg-red-900/30 border border-red-900/30 transition-all"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-rose-100/75
+                         hover:text-rose-50 hover:bg-rose-500/20 border border-rose-300/25 transition-all"
             >
               <RefreshCw className={`w-4 h-4 ${overviewLoading ? "animate-spin" : ""}`} />
               Refresh
@@ -796,7 +796,7 @@ const ManagerDashboard = () => {
 
           {overviewLoading ? (
             <div className="flex justify-center py-20">
-              <Loader2 className="w-8 h-8 text-red-500 animate-spin" />
+              <Loader2 className="w-8 h-8 text-rose-300 animate-spin" />
             </div>
           ) : overview ? (
             <>

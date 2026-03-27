@@ -315,6 +315,23 @@ const AdvisorDashboard = () => {
   // ─────────────────────────────────────────────────────────────────────────
 
   useEffect(() => {
+    const runRsvpSync = () => {
+      fetch(`${API_BASE}/advising/rsvp/sync/`, {
+        method: "POST",
+        headers: authHeaders(),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          console.log(
+            `[RSVP] processed=${d.processed} accepted=${d.accepted} declined=${d.declined}`
+          );
+          if ((d.accepted || 0) > 0 || (d.declined || 0) > 0) {
+            fetchAppointments().catch(() => {});
+          }
+        })
+        .catch(() => {});
+    };
+
     Promise.all([
       fetchAppointments(),
       fetchWorkingHours(),
@@ -332,19 +349,14 @@ const AdvisorDashboard = () => {
       .then((d) => console.log("[Reminders]", d.message))
       .catch(() => {});
 
-    // Sync RSVP calendar Accept/Decline responses from inbox
-    fetch(`${API_BASE}/advising/rsvp/sync/`, {
-      method: "POST",
-      headers: authHeaders(),
-    })
-      .then((r) => r.json())
-      .then((d) =>
-        console.log(
-          `[RSVP] processed=${d.processed} accepted=${d.accepted} declined=${d.declined}`
-        )
-      )
-      .catch(() => {});
-  }, []);
+    // Initial and periodic RSVP sync so Outlook responses are applied quickly.
+    runRsvpSync();
+    const rsvpSyncInterval = window.setInterval(runRsvpSync, 30000);
+
+    return () => {
+      window.clearInterval(rsvpSyncInterval);
+    };
+  }, [authHeaders]);
 
   // ─────────────────────────────────────────────────────────────────────────
   // Fetch helpers
@@ -759,14 +771,40 @@ const AdvisorDashboard = () => {
     }
   };
 
-  const handleDownloadNotes = (appointmentId: number) => {
+  const handleDownloadNotes = async (appointmentId: number) => {
     const url = `${API_BASE}/advising/appointments/${appointmentId}/notes/download/`;
-    fetch(url, { headers: authHeaders() })
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.file_url) window.open(`http://localhost:8000${d.file_url}`, "_blank");
-      })
-      .catch(() => toast({ title: "Error", description: "Failed to download notes", variant: "destructive" }));
+    try {
+      const res = await fetch(url, { headers: authHeaders() });
+      const data = await res.json();
+
+      if (!res.ok) {
+        toast({
+          title: "Download Failed",
+          description: data.error || "Unable to download meeting notes.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const fileUrlRaw = data.file_url as string | undefined;
+      if (!fileUrlRaw) {
+        toast({
+          title: "Download Failed",
+          description: "No file URL returned for this meeting note.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const apiOrigin = new URL(API_BASE).origin;
+      const finalUrl = fileUrlRaw.startsWith("http")
+        ? fileUrlRaw
+        : `${apiOrigin}${fileUrlRaw}`;
+
+      window.open(finalUrl, "_blank", "noopener,noreferrer");
+    } catch {
+      toast({ title: "Error", description: "Failed to download notes", variant: "destructive" });
+    }
   };
 
   // ─────────────────────────────────────────────────────────────────────────

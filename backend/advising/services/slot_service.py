@@ -2,10 +2,31 @@
 Slot Availability Logic - Calculate available appointment time slots
 """
 import datetime
+from django.db.models import Q
 from ..models import (
     Advisor, Appointment, AdvisorSchedule, AdvisorBusySlot,
     AdvisorLeave, PublicHoliday, StudentSchedule, StudentBusySlot
 )
+
+# Post-class/event transition time before a student can start an appointment.
+STUDENT_POST_BUSY_BUFFER_MINUTES = 15
+
+DAY_NAME_VARIANTS = {
+    'Monday': ['Monday', 'Mon', 'MON'],
+    'Tuesday': ['Tuesday', 'Tue', 'Tues', 'TUE', 'TUES'],
+    'Wednesday': ['Wednesday', 'Wed', 'WED'],
+    'Thursday': ['Thursday', 'Thu', 'Thur', 'Thurs', 'THU', 'THUR', 'THURS'],
+    'Friday': ['Friday', 'Fri', 'FRI'],
+}
+
+
+def build_day_lookup_q(day_name):
+    """Build a tolerant weekday matcher for legacy/imported schedule values."""
+    variants = DAY_NAME_VARIANTS.get(day_name, [day_name])
+    query = Q()
+    for value in variants:
+        query |= Q(day_of_week__iexact=value)
+    return query
 
 
 def is_public_holiday(date_obj):
@@ -105,12 +126,13 @@ def get_student_busy_times(student, date_obj):
     # 1. Class schedule (recurring weekly)
     day_name = date_obj.strftime("%A")
     classes = StudentSchedule.objects.filter(
+        build_day_lookup_q(day_name),
         student=student,
-        day_of_week=day_name,
         is_recurring=True
     )
     for cls in classes:
-        busy_slots.append((cls.start_time, cls.end_time))
+        buffered_end = add_minutes_to_time(cls.end_time, STUDENT_POST_BUSY_BUFFER_MINUTES)
+        busy_slots.append((cls.start_time, buffered_end))
     
     # 2. One-time busy slots (e.g. club meetings, lab sessions added manually)
     one_time = StudentBusySlot.objects.filter(
@@ -118,7 +140,8 @@ def get_student_busy_times(student, date_obj):
         date=date_obj
     )
     for slot in one_time:
-        busy_slots.append((slot.start_time, slot.end_time))
+        buffered_end = add_minutes_to_time(slot.end_time, STUDENT_POST_BUSY_BUFFER_MINUTES)
+        busy_slots.append((slot.start_time, buffered_end))
 
     # 3. Existing appointments
     appointments = Appointment.objects.filter(
@@ -146,6 +169,12 @@ def minutes_to_time(minutes):
     hours = minutes // 60
     mins = minutes % 60
     return datetime.time(hours, mins)
+
+
+def add_minutes_to_time(time_obj, minutes_to_add):
+    """Add minutes to a time and clamp within the same day."""
+    total_minutes = min(time_to_minutes(time_obj) + minutes_to_add, (24 * 60) - 1)
+    return minutes_to_time(total_minutes)
 
 
 def time_slots_overlap(slot1, slot2):

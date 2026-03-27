@@ -9,6 +9,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from transcript.models import Transcript
+from flowchart.models import Course
+from graduation.models import DegreeRequirements
 from .serializers import GPADataSerializer
 
 
@@ -24,6 +26,113 @@ GRADE_POINTS = {
     'S': None,   # Satisfactory - not counted in GPA
     'W': None, 'I': None, 'IP': None
 }
+
+
+def _resolve_total_required_credits(user, transcript=None):
+    """Resolve total required credits based on user's major/program."""
+    fallback_by_major = {'CS': 127, 'CE': 132, 'SE': 132, 'ME': 134}
+
+    major_code = getattr(getattr(user, 'program', None), 'code', None)
+
+    if not major_code and transcript is not None:
+        program_name = (getattr(transcript, 'program_name', '') or '').lower()
+        if 'computer engineering' in program_name:
+            major_code = 'CE'
+        elif 'computer science' in program_name:
+            major_code = 'CS'
+        elif 'software engineering' in program_name:
+            major_code = 'SE'
+        elif 'mechanical engineering' in program_name:
+            major_code = 'ME'
+
+    if major_code:
+        try:
+            return int(DegreeRequirements.objects.get(major=major_code).total_credits_required)
+        except DegreeRequirements.DoesNotExist:
+            return fallback_by_major.get(major_code, 127)
+
+    return 127
+
+
+def _resolve_course_credits(course_code, transcript=None):
+    """Resolve course credits for rows where transcript credits are blank."""
+    try:
+        if transcript is not None and getattr(transcript, 'course_mappings', None):
+            mapped_code = transcript.course_mappings.get(course_code)
+            if mapped_code:
+                obj = Course.objects.filter(code=mapped_code).exclude(year='', semester='').first()
+                if obj:
+                    return float(obj.credits)
+
+        obj = Course.objects.filter(code=course_code).exclude(year='', semester='').first()
+        if obj:
+            return float(obj.credits)
+    except Exception:
+        pass
+    return 3.0
+
+
+def _build_gpa_context_from_rows(rows, transcript=None):
+    """Build dynamic GPA context from transcript rows."""
+    completed_courses = []
+    in_progress_courses = []
+    earned_credits_all = 0.0
+
+    for course in rows:
+        if not isinstance(course, dict):
+            continue
+
+        status_value = str(course.get('status', '')).lower()
+        code = course.get('course_code', '')
+        title = course.get('course_title', '')
+
+        if status_value == 'completed':
+            try:
+                earned_credits_all += float(course.get('credits', 0) or 0)
+            except (ValueError, TypeError):
+                pass
+
+            grade = str(course.get('grade', '')).strip().upper()
+            if grade and grade in GRADE_POINTS and GRADE_POINTS[grade] is not None:
+                try:
+                    credits = float(course.get('credits', 0))
+                    completed_courses.append({
+                        'course_code': code,
+                        'course_title': title,
+                        'credits': credits,
+                        'grade': grade,
+                        'grade_points': GRADE_POINTS[grade],
+                        'quality_points': GRADE_POINTS[grade] * credits
+                    })
+                except (ValueError, TypeError):
+                    continue
+
+        elif status_value == 'in_progress':
+            raw_credits = course.get('credits', 0)
+            try:
+                credits = float(raw_credits)
+            except (ValueError, TypeError):
+                credits = 0.0
+
+            if credits == 0.0:
+                credits = _resolve_course_credits(code, transcript)
+
+            in_progress_courses.append({
+                'course_code': code,
+                'course_title': title,
+                'credits': credits,
+                'grade': None,
+                'grade_points': None,
+                'quality_points': None
+            })
+
+    cgpa, _gpa_credits, _total_qp = calculate_gpa_from_courses(completed_courses)
+    return {
+        'current_cgpa': round(cgpa, 2),
+        'earned_credits': round(earned_credits_all, 1),
+        'completed_courses': completed_courses,
+        'in_progress_courses': in_progress_courses,
+    }
 
 
 def calculate_gpa_from_courses(courses):
@@ -68,16 +177,19 @@ def get_gpa_data(request):
         - semester_gpas: GPA for each semester
     """
     try:
+        total_required_credits = _resolve_total_required_credits(request.user)
+
         # Check if user has a transcript
         try:
             transcript = Transcript.objects.get(user=request.user)
+            total_required_credits = _resolve_total_required_credits(request.user, transcript)
         except Transcript.DoesNotExist:
             # Return empty data for users without transcripts (e.g., advisors)
             return Response(
                 {
                     'current_cgpa': 0.0,
                     'earned_credits': 0,
-                    'total_credits_required': 127,
+                    'total_credits_required': total_required_credits,
                     'in_progress_courses': [],
                     'completed_courses': [],
                     'semester_gpas': [],
@@ -86,7 +198,10 @@ def get_gpa_data(request):
                 status=status.HTTP_200_OK
             )
         
-        data = transcript.course_json
+        # Always build from latest normalized transcript rows to avoid stale course_json.
+        data = transcript.generate_course_json()
+        transcript.course_json = data
+        transcript.save(update_fields=['course_json'])
         
         # Validate data structure
         if not data or not isinstance(data, dict):
@@ -94,7 +209,7 @@ def get_gpa_data(request):
                 {
                     'current_cgpa': 0.0,
                     'earned_credits': 0,
-                    'total_credits_required': 127,
+                    'total_credits_required': total_required_credits,
                     'in_progress_courses': [],
                     'completed_courses': [],
                     'semester_gpas': [],
@@ -104,7 +219,6 @@ def get_gpa_data(request):
             )
         
         # Extract basic info
-        stats = data.get('stats', {})
         rows = data.get('rows', [])
         
         # Group courses by term
@@ -115,53 +229,7 @@ def get_gpa_data(request):
                 term = course.get('term', 'Unknown')
                 courses_by_term[term].append(course)
         
-        # Calculate current CGPA from completed courses
-        completed_courses = []
-        for course in rows:
-            if not isinstance(course, dict):
-                continue
-            
-            # Check status field first (preferred method)
-            status_value = course.get('status', '').lower()
-            if status_value == 'completed':
-                grade = str(course.get('grade', '')).strip().upper()
-                if grade and grade in GRADE_POINTS and GRADE_POINTS[grade] is not None:
-                    try:
-                        credits = float(course.get('credits', 0))
-                        completed_courses.append({
-                            'course_code': course.get('course_code', ''),
-                            'course_title': course.get('course_title', ''),
-                            'credits': credits,
-                            'grade': grade,
-                            'grade_points': GRADE_POINTS[grade],
-                            'quality_points': GRADE_POINTS[grade] * credits
-                        })
-                    except (ValueError, TypeError):
-                        continue
-        
-        cgpa, earned_credits, total_qp = calculate_gpa_from_courses(completed_courses)
-        
-        # Find in-progress courses using status field
-        in_progress_courses = []
-        for course in rows:
-            if not isinstance(course, dict):
-                continue
-            
-            # Check status field
-            status_value = course.get('status', '').lower()
-            if status_value == 'in_progress':
-                try:
-                    credits = float(course.get('credits', 0))
-                    in_progress_courses.append({
-                        'course_code': course.get('course_code', ''),
-                        'course_title': course.get('course_title', ''),
-                        'credits': credits,
-                        'grade': None,
-                        'grade_points': None,
-                        'quality_points': None
-                    })
-                except (ValueError, TypeError):
-                    continue
+        context = _build_gpa_context_from_rows(rows, transcript)
         
         # Calculate semester GPAs
         semester_gpas = []
@@ -178,11 +246,11 @@ def get_gpa_data(request):
                 })
         
         response_data = {
-            'current_cgpa': round(cgpa, 2),
-            'earned_credits': earned_credits,
-            'total_credits_required': 127,  # Standard for most programs
-            'in_progress_courses': in_progress_courses,
-            'completed_courses': completed_courses,
+            'current_cgpa': context['current_cgpa'],
+            'earned_credits': context['earned_credits'],
+            'total_credits_required': total_required_credits,
+            'in_progress_courses': context['in_progress_courses'],
+            'completed_courses': context['completed_courses'],
             'semester_gpas': semester_gpas
         }
         
@@ -199,7 +267,7 @@ def get_gpa_data(request):
             {
                 'current_cgpa': 0.0,
                 'earned_credits': 0,
-                'total_credits_required': 127,
+                'total_credits_required': _resolve_total_required_credits(request.user),
                 'in_progress_courses': [],
                 'completed_courses': [],
                 'semester_gpas': [],
@@ -230,9 +298,72 @@ def predict_gpa(request):
         - predicted_cgpa: Predicted cumulative GPA
         - total_credits: Total credits after term
     """
-    current_gpa = float(request.data.get('current_gpa', 0))
-    earned_credits = int(request.data.get('earned_credits', 0))
+    current_gpa = request.data.get('current_gpa', None)
+    earned_credits = request.data.get('earned_credits', None)
     courses = request.data.get('courses', [])
+
+    # Auto-fill current GPA context from transcript if caller omitted it.
+    transcript = None
+    rows = []
+    context = {
+        'current_cgpa': 0.0,
+        'earned_credits': 0.0,
+        'in_progress_courses': [],
+    }
+    try:
+        transcript = Transcript.objects.get(user=request.user)
+        data = transcript.generate_course_json()
+        transcript.course_json = data
+        transcript.save(update_fields=['course_json'])
+        rows = data.get('rows', []) if isinstance(data, dict) else []
+        full_context = _build_gpa_context_from_rows(rows, transcript)
+        context = {
+            'current_cgpa': full_context['current_cgpa'],
+            'earned_credits': full_context['earned_credits'],
+            'in_progress_courses': full_context['in_progress_courses'],
+        }
+    except Transcript.DoesNotExist:
+        pass
+
+    try:
+        current_gpa = float(current_gpa) if current_gpa is not None else float(context['current_cgpa'])
+    except (ValueError, TypeError):
+        current_gpa = float(context['current_cgpa'])
+
+    try:
+        earned_credits = float(earned_credits) if earned_credits is not None else float(context['earned_credits'])
+    except (ValueError, TypeError):
+        earned_credits = float(context['earned_credits'])
+
+    # If caller sends expected_grades mapping, auto-build courses from transcript in-progress list.
+    # Example: {"expected_grades": {"EEEN 410": "A-", "CENG 492": "B+"}}
+    expected_grades = request.data.get('expected_grades', {})
+    if (not courses) and isinstance(expected_grades, dict) and context['in_progress_courses']:
+        auto_courses = []
+        for c in context['in_progress_courses']:
+            code = c.get('course_code', '')
+            exp = expected_grades.get(code)
+            if exp:
+                auto_courses.append({
+                    'credits': c.get('credits', 0),
+                    'expected_grade': exp,
+                    'course_code': code,
+                })
+        courses = auto_courses
+
+    # Dynamic guidance response when grades/courses are missing.
+    if not courses:
+        return Response({
+            'message': 'Prediction needs expected grades for one or more courses.',
+            'current_cgpa': round(current_gpa, 2),
+            'earned_credits': round(earned_credits, 1),
+            'in_progress_courses': context['in_progress_courses'],
+            'required_input': {
+                'courses': [
+                    {'course_code': 'CENG 492', 'credits': 3, 'expected_grade': 'A-'}
+                ]
+            }
+        }, status=status.HTTP_200_OK)
     
     # Calculate current quality points
     current_qp = current_gpa * earned_credits
@@ -252,7 +383,7 @@ def predict_gpa(request):
     term_gpa = term_qp / term_credits if term_credits > 0 else 0.0
     
     # Calculate predicted CGPA
-    total_credits = earned_credits + term_credits
+    total_credits = float(earned_credits) + term_credits
     total_qp = current_qp + term_qp
     predicted_cgpa = total_qp / total_credits if total_credits > 0 else 0.0
     
