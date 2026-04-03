@@ -6,6 +6,15 @@ from django.conf import settings
 from django.core.mail import send_mail
 
 
+def _from_email() -> str:
+    """Use the same sender config as auth OTP emails for consistency."""
+    return (
+        getattr(settings, 'DEFAULT_FROM_EMAIL', '')
+        or getattr(settings, 'EMAIL_HOST_USER', '')
+        or 'autoadvise6@gmail.com'
+    )
+
+
 def send_seat_opened_notification(student_email: str, term_name: str, section_data: dict) -> bool:
     """
     Send email notification when a seat opens in a watched section.
@@ -55,7 +64,7 @@ American University of Ras Al Khaimah
         send_mail(
             subject,
             body,
-            settings.EMAIL_HOST_USER or 'autoadvise6@gmail.com',
+            _from_email(),
             [student_email],
             fail_silently=False
         )
@@ -106,7 +115,7 @@ American University of Ras Al Khaimah
         send_mail(
             subject,
             body,
-            settings.EMAIL_HOST_USER or 'autoadvise6@gmail.com',
+            _from_email(),
             [student_email],
             fail_silently=False
         )

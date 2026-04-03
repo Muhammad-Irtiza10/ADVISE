@@ -8,6 +8,7 @@ import RegisterModal from "@/components/RegisterModal";
 import ForgotPasswordModal from "@/components/ForgotPasswordModal";
 import { toast } from "sonner";
 import AnimatedBackground from "@/components/ui/AnimatedBackground";
+import { API_BASE_URL } from "@/lib/api";
 
 const Login = () => {
   const navigate = useNavigate();
@@ -26,7 +27,7 @@ const Login = () => {
   });
 
   useEffect(() => {
-    fetch('http://localhost:8000/api/auth/platform-stats/')
+    fetch(`${API_BASE_URL}/api/auth/platform-stats/`)
       .then(r => r.ok ? r.json() : null)
       .then(data => {
         if (!data) return;
@@ -53,7 +54,7 @@ const Login = () => {
     setLoading(true);
 
     try {
-      const response = await fetch('http://localhost:8000/api/auth/login/', {
+      const response = await fetch(`${API_BASE_URL}/api/auth/login/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -134,11 +135,11 @@ const Login = () => {
   ];
 
   return (
-    <div className="min-h-screen flex relative">
+    <div className="min-h-screen flex relative overflow-x-clip">
       <AnimatedBackground />
 
       {/* Left Panel - Branding */}
-      <div className="hidden lg:flex lg:w-[55%] relative flex-col justify-center px-16 xl:px-24">
+      <div className="hidden lg:flex lg:w-[54%] 2xl:w-[58%] relative flex-col justify-start 2xl:justify-center px-8 xl:px-12 2xl:px-20 py-8 overflow-y-auto">
         {/* Animated mesh gradient backdrop */}
         <div className="absolute inset-0 overflow-hidden">
           <div className="absolute morph-blob w-[600px] h-[500px] -top-[10%] -left-[10%] bg-gradient-to-br from-cyan-500/[0.07] via-blue-500/[0.05] to-transparent blur-[160px]" style={{ animationDelay: '0s' }} />
@@ -156,7 +157,7 @@ const Login = () => {
           <div className="absolute top-0 right-0 w-[1px] h-full bg-gradient-to-b from-transparent via-cyan-500/[0.1] to-transparent" />
         </div>
 
-        <div className="relative z-10">
+        <div className="relative z-10 w-full max-w-[54rem] mx-auto">
           {/* Logo */}
           <div className="flex items-center gap-4 mb-16">
             <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center justify-center shadow-[0_0_50px_rgba(6,182,212,0.35)] relative">
@@ -170,7 +171,7 @@ const Login = () => {
           </div>
 
           {/* Tagline */}
-          <h2 className="text-4xl xl:text-5xl font-bold font-display text-slate-100 leading-[1.15] mb-5">
+          <h2 className="text-4xl 2xl:text-5xl font-bold font-display text-slate-100 leading-[1.15] mb-5">
             Your Academic
             <br />
             <span className="gradient-text">Success Partner</span>
@@ -181,20 +182,19 @@ const Login = () => {
           </p>
 
           {/* Stats bar */}
-          <div className="flex items-center gap-8 mb-12 py-5 px-6 rounded-2xl bg-white/[0.02] border border-white/[0.04] backdrop-blur-sm">
+          <div className="w-full mb-12 py-4 px-4 sm:px-5 rounded-2xl bg-white/[0.02] border border-white/[0.04] backdrop-blur-sm">
+            <div className="grid grid-cols-5 items-stretch">
             {stats.map((s, i) => (
-              <div key={s.label} className="flex items-center gap-8">
-                {i > 0 && <div className="w-[1px] h-8 bg-white/[0.06]" />}
-                <div className="text-center">
-                  <p className="text-xl font-bold text-slate-100">{s.value}</p>
+              <div key={s.label} className={`text-center px-2 ${i > 0 ? 'border-l border-white/[0.06]' : ''}`}>
+                  <p className="text-lg xl:text-xl font-bold text-slate-100 leading-tight">{s.value}</p>
                   <p className="text-[10px] text-slate-500 uppercase tracking-wider mt-0.5">{s.label}</p>
-                </div>
               </div>
             ))}
+            </div>
           </div>
 
           {/* Feature pills */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 2xl:grid-cols-2 gap-3">
             {features.map((f, i) => (
               <div
                 key={f.title}
