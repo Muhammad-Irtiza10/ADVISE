@@ -1,6 +1,7 @@
 import { User, Mail, Phone, MapPin, Building, GraduationCap, Calendar, Edit2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useState, useEffect } from "react";
+import { toBackendAssetUrl } from "@/lib/api";
 
 interface StudentData {
   name: string;
@@ -307,7 +308,7 @@ const Profile = () => {
             <div className="w-28 h-28 rounded-2xl bg-gradient-to-br from-cyan-400/20 to-blue-500/20 flex items-center justify-center border border-cyan-500/20 overflow-hidden shadow-[0_0_30px_rgba(6,182,212,0.1)]">
               {studentInfo.profilePicture ? (
                 <img 
-                  src={`http://localhost:8000${studentInfo.profilePicture}`}
+                  src={toBackendAssetUrl(studentInfo.profilePicture)}
                   alt="Profile"
                   className="w-full h-full object-cover"
                 />

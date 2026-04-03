@@ -64,6 +64,7 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'corsheaders.middleware.CorsMiddleware',  # CORS - must be before CommonMiddleware
+    'advise_project.middleware.TeaserHardlockMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -80,6 +81,9 @@ AUTH_USER_MODEL = 'accounts.User'
 # Allow all localhost ports for development
 CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOW_CREDENTIALS = True
+
+# Teaser hard lock: when enabled, only teaser-safe endpoints are accessible.
+TEASER_HARDLOCK_ENABLED = config('TEASER_HARDLOCK_ENABLED', default=False, cast=bool)
 
 # REST Framework settings
 REST_FRAMEWORK = {

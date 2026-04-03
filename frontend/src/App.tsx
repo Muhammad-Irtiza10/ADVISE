@@ -35,6 +35,7 @@ import Feedback from "./pages/Feedback";
 import AdvisorBooking from "./pages/AdvisorBooking";
 import AdvisorDashboard from "./pages/AdvisorDashboard";
 import NotFound from "./pages/NotFound";
+import { TEASER_ONLY_MODE } from "@/lib/api";
 
 const queryClient = new QueryClient();
 
@@ -47,8 +48,22 @@ const App = () => (
         <BrowserRouter>
           <Routes>
             {/* ── Student / Advisor routes ─────────────────────────── */}
-            <Route path="/" element={<Login />} />
-            <Route path="/dashboard" element={<DashboardLayout />}>
+            <Route
+              path="/"
+              element={
+                TEASER_ONLY_MODE ? <Navigate to="/teaser/seat-availability" replace /> : <Login />
+              }
+            />
+            <Route
+              path="/dashboard"
+              element={
+                TEASER_ONLY_MODE ? (
+                  <Navigate to="/teaser/seat-availability" replace />
+                ) : (
+                  <DashboardLayout />
+                )
+              }
+            >
               <Route index element={<Dashboard />} />
               <Route path="profile" element={<Profile />} />
               <Route path="transcript" element={<Transcript />} />
@@ -71,8 +86,25 @@ const App = () => (
               <Route path="schedule-results" element={<ScheduleResults />} />
             </Route>
             <Route path="/manager">
-              <Route index element={<ManagerLogin />} />
-              <Route element={<ManagerLayout />}>
+              <Route
+                index
+                element={
+                  TEASER_ONLY_MODE ? (
+                    <Navigate to="/teaser/seat-availability" replace />
+                  ) : (
+                    <ManagerLogin />
+                  )
+                }
+              />
+              <Route
+                element={
+                  TEASER_ONLY_MODE ? (
+                    <Navigate to="/teaser/seat-availability" replace />
+                  ) : (
+                    <ManagerLayout />
+                  )
+                }
+              >
                 <Route path="dashboard" element={<ManagerDashboard />} />
               </Route>
             </Route>

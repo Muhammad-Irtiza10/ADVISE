@@ -31,6 +31,7 @@ import {
   Info, AlertTriangle, Trash2, FileText,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { toBackendAssetUrl } from "@/lib/api";
 import {
   format, startOfMonth, endOfMonth, eachDayOfInterval,
   getDay, isSameDay, addMonths, subMonths,
@@ -562,7 +563,7 @@ const AdvisorBooking = () => {
     const res = await fetch(`${API_BASE}/advising/appointments/${appointmentId}/notes/download/`, { headers: authHeaders() });
     if (res.ok) {
       const data = await res.json();
-      window.open(`http://localhost:8000${data.file_url}`, "_blank");
+      window.open(toBackendAssetUrl(data.file_url), "_blank");
     } else {
       toast({ title: "Not Available", description: "No meeting notes file is attached", variant: "destructive" });
     }

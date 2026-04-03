@@ -19,6 +19,7 @@ import {
   ClipboardList
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { toBackendAssetUrl } from "@/lib/api";
 import { useState, useEffect } from "react";
 
 // Student Navigation Items
@@ -239,7 +240,7 @@ const Sidebar = () => {
               <div className="w-9 h-9 rounded-full bg-gradient-to-br from-cyan-400 to-violet-500 flex items-center justify-center text-xs font-bold text-white shrink-0 ring-2 ring-cyan-500/20 ring-offset-2 ring-offset-[#060a14] overflow-hidden">
                 {profilePicture ? (
                   <img 
-                    src={`http://localhost:8000${profilePicture}`}
+                    src={toBackendAssetUrl(profilePicture)}
                     alt="Profile"
                     className="w-full h-full object-cover"
                   />
