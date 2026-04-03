@@ -6,11 +6,17 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Eye, EyeOff, Mail, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { API_BASE_URL } from "@/lib/api";
 
 interface RegisterModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
+}
+
+interface ProgramOption {
+  code: string;
+  name: string;
 }
 
 const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) => {
@@ -40,11 +46,8 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
   });
 
   const [otp, setOtp] = useState("");
-  const [programs, setPrograms] = useState([
-    { id: "CS", name: "Computer Science" },
-    { id: "CE", name: "Computer Engineering" },
-    { id: "SE", name: "Software Engineering" },
-  ]);
+  const [programs, setPrograms] = useState<ProgramOption[]>([]);
+  const [programsLoading, setProgramsLoading] = useState(false);
 
   // Reset form when modal closes
   useEffect(() => {
@@ -74,6 +77,42 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
     }
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+
+    const fetchPrograms = async () => {
+      setProgramsLoading(true);
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/auth/programs/`);
+        if (!response.ok) {
+          throw new Error("Failed to fetch programs");
+        }
+
+        const data = await response.json();
+        const normalized = Array.isArray(data)
+          ? data
+              .map((p: { code?: string; name?: string }) => ({
+                code: p.code || "",
+                name: p.name || "",
+              }))
+              .filter((p: ProgramOption) => p.code && p.name)
+          : [];
+
+        setPrograms(normalized);
+      } catch (error) {
+        console.error("Failed to load programs:", error);
+        setPrograms([]);
+        toast.error("Failed to load programs", {
+          description: "Please refresh and try again.",
+        });
+      } finally {
+        setProgramsLoading(false);
+      }
+    };
+
+    fetchPrograms();
+  }, [open]);
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -89,6 +128,13 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
     if (!formData.email.endsWith('@aurak.ac.ae')) {
       toast.error("Invalid Email Domain", {
         description: "Please use your AURAK university email (@aurak.ac.ae)"
+      });
+      return;
+    }
+
+    if (!formData.program) {
+      toast.error("Program is required", {
+        description: "Please select your program from the dropdown."
       });
       return;
     }
@@ -121,7 +167,7 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
       }
 
       // Call backend API to register
-      const response = await fetch('http://localhost:8000/api/auth/register/', {
+      const response = await fetch(`${API_BASE_URL}/api/auth/register/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -172,7 +218,7 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
 
     try {
       // TODO: Call backend API to verify OTP
-      const response = await fetch('http://localhost:8000/api/auth/verify-otp/', {
+      const response = await fetch(`${API_BASE_URL}/api/auth/verify-otp/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -285,16 +331,26 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="program">Program</Label>
-                    <Select value={formData.program} onValueChange={(value) => setFormData({ ...formData, program: value })}>
+                    <Select
+                      value={formData.program}
+                      onValueChange={(value) => setFormData({ ...formData, program: value })}
+                      disabled={programsLoading || programs.length === 0}
+                    >
                       <SelectTrigger className="bg-secondary/50">
-                        <SelectValue placeholder="Select program" />
+                        <SelectValue placeholder={programsLoading ? "Loading programs..." : "Select program"} />
                       </SelectTrigger>
                       <SelectContent>
-                        {programs.map((prog) => (
-                          <SelectItem key={prog.id} value={prog.id}>
-                            {prog.name}
-                          </SelectItem>
-                        ))}
+                        {programsLoading ? (
+                          <SelectItem value="__loading" disabled>Loading programs...</SelectItem>
+                        ) : programs.length === 0 ? (
+                          <SelectItem value="__empty" disabled>No programs available</SelectItem>
+                        ) : (
+                          programs.map((prog) => (
+                            <SelectItem key={prog.code} value={prog.code}>
+                              {prog.name}
+                            </SelectItem>
+                          ))
+                        )}
                       </SelectContent>
                     </Select>
                   </div>
@@ -392,7 +448,7 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
               </div>
             </div>
 
-            <Button type="submit" variant="gradient" className="w-full" disabled={loading}>
+            <Button type="submit" className="w-full" disabled={loading || programsLoading || programs.length === 0}>
               {loading ? (
                 <>
                   <Loader2 className="w-5 h-5 animate-spin" />
@@ -431,7 +487,7 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
               />
             </div>
 
-            <Button type="submit" variant="gradient" className="w-full" disabled={loading || otp.length !== 6}>
+            <Button type="submit" className="w-full" disabled={loading || otp.length !== 6}>
               {loading ? (
                 <>
                   <Loader2 className="w-5 h-5 animate-spin" />
