@@ -7,9 +7,23 @@ from django.contrib.auth import authenticate
 from django.core.mail import send_mail
 from django.conf import settings
 from django.db import models as django_models
+import logging
 from .models import User, Program
 from .serializers import UserRegistrationSerializer, UserSerializer, ProgramSerializer
 from advising.models import Advisor
+
+logger = logging.getLogger(__name__)
+
+
+def _is_non_delivery_email_backend() -> bool:
+    backend = (getattr(settings, 'EMAIL_BACKEND', '') or '').lower()
+    non_delivery_backends = (
+        'django.core.mail.backends.console.emailbackend',
+        'django.core.mail.backends.locmem.emailbackend',
+        'django.core.mail.backends.filebased.emailbackend',
+        'django.core.mail.backends.dummy.emailbackend',
+    )
+    return backend in non_delivery_backends
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
@@ -34,6 +48,13 @@ def register_user(request):
         
         # Generate OTP
         otp = user.generate_otp()
+
+        if _is_non_delivery_email_backend() and not settings.DEBUG:
+            user.delete()
+            return Response(
+                {'message': 'Email service is not configured on the server. Please contact support.'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
         
         # Send OTP via email
         try:
@@ -51,6 +72,7 @@ def register_user(request):
                 fail_silently=False,
             )
         except Exception as e:
+            logger.exception('Failed to send registration OTP to %s: %s', user.email, e)
             # If email fails, delete the user and advisor profile if created
             user.delete()
             return Response(
@@ -182,6 +204,9 @@ def request_password_reset(request):
     try:
         user = User.objects.get(email=email)
         otp = user.generate_otp()
+
+        if _is_non_delivery_email_backend() and not settings.DEBUG:
+            return Response({'message': 'Email service is not configured on the server.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         
         send_mail(
             subject='ADVISE - Password Reset Code',
@@ -195,6 +220,7 @@ def request_password_reset(request):
         # Avoid email enumeration
         return Response({'message': 'If the email exists, a reset code has been sent.'}, status=status.HTTP_200_OK)
     except Exception as e:
+        logger.exception('Failed to send password reset OTP to %s: %s', email, e)
         return Response({'message': 'Failed to send email. Please try again later.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 @api_view(['POST'])
@@ -227,7 +253,7 @@ def reset_password(request):
 @permission_classes([AllowAny])
 def get_programs(request):
     """Get list of all programs"""
-    programs = Program.objects.all()
+    programs = Program.objects.all().order_by('name')
     serializer = ProgramSerializer(programs, many=True)
     return Response(serializer.data)
 
