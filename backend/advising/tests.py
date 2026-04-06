@@ -289,7 +289,7 @@ class AdvisorIdentityResolutionTests(TestCase):
 
 class MeetingNotesDownloadTests(TestCase):
 	def setUp(self):
-		self.client = APIClient()
+		self.client = APIClient(HTTP_X_FORWARDED_PROTO='https')
 
 		self.student = User.objects.create_user(
 			username='student_notes',
@@ -366,7 +366,8 @@ class MeetingNotesDownloadTests(TestCase):
 
 class AdvisingInterfaceTests(TestCase):
 	def setUp(self):
-		self.client = APIClient()
+		self.client = APIClient(HTTP_X_FORWARDED_PROTO='https')
+		self.future_date_str = (datetime.date.today() + datetime.timedelta(days=2)).strftime('%Y-%m-%d')
 		self.student = User.objects.create_user(
 			username='student_interface',
 			email='student_interface@example.com',
@@ -419,7 +420,7 @@ class AdvisingInterfaceTests(TestCase):
 			'/api/advising/appointments/book/',
 			{
 				'advisor_id': self.advisor.id,
-				'date': '2026-04-06',
+				'date': self.future_date_str,
 				'time': '09:00',
 				'duration': 15,
 				'location': 'Office',
@@ -438,7 +439,7 @@ class AdvisingInterfaceTests(TestCase):
 			'/api/advising/appointments/book/',
 			{
 				'advisor_id': self.advisor.id,
-				'date': '2026-04-06',
+				'date': self.future_date_str,
 				'time': '09:30',
 				'duration': 15,
 				'location': 'Office',
@@ -452,7 +453,7 @@ class AdvisingInterfaceTests(TestCase):
 
 class AdvisingUseCaseTests(TestCase):
 	def setUp(self):
-		self.client = APIClient()
+		self.client = APIClient(HTTP_X_FORWARDED_PROTO='https')
 		self.student = User.objects.create_user(
 			username='student_use_case',
 			email='student_use_case@example.com',
