@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode, Dispatch, SetStateAction } from "react";
+import React, { createContext, useContext, useState, useCallback, ReactNode, Dispatch, SetStateAction } from "react";
 import { Section, CourseSelections } from "@/types/course";
 import { TERMS, fetchCoursesFromAPI } from "@/services/scheduleService";
 import { useToast } from "@/hooks/use-toast";
@@ -27,7 +27,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
 
-  const fetchCourses = async () => {
+  const fetchCourses = useCallback(async () => {
     if (!selectedTerm) {
       setSections([]);
       return;
@@ -51,7 +51,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [selectedTerm, toast]);
 
   const addCourse = (courseCode: string) => {
     setCourseSelections((prev) => ({

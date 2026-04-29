@@ -11,6 +11,7 @@ class TeaserHardlockMiddleware:
     """
 
     ALLOWED_PREFIXES = (
+        "/admin",
         "/admin/",
         "/static/",
         "/media/",
