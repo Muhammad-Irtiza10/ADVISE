@@ -57,12 +57,7 @@ async function fetchJsonWithRetry(url: string, options: RetryOptions): Promise<a
 
 // Terms are now fetched from backend API
 // Use fetchTermsFromAPI() to get available terms
-export let TERMS: Term[] = [
-  {
-    id: "2026SP",
-    name: "Spring 2026",
-  },
-];
+export let TERMS: Term[] = [];
 
 /**
  * Fetch available terms from the backend

@@ -46,7 +46,6 @@ export default function SeatAvailability() {
   const [generating, setGenerating] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 30;
-  const hasFetchedOnMount = useRef(false);
   const [watchlist, setWatchlist] = useState<Set<string>>(new Set());
   const [showAdvisorIdentityDialog, setShowAdvisorIdentityDialog] = useState(false);
   const [advisorStudentNameInput, setAdvisorStudentNameInput] = useState("");
@@ -130,13 +129,12 @@ export default function SeatAvailability() {
     setCurrentPage(1);
   }, [search, sections]);
 
-  // Auto-fetch courses on mount with Spring 2026 as default
+  // Fetch courses whenever a valid term is selected.
   useEffect(() => {
-    if (!hasFetchedOnMount.current) {
-      hasFetchedOnMount.current = true;
+    if (selectedTerm) {
       fetchCourses();
     }
-  }, [fetchCourses]);
+  }, [selectedTerm, fetchCourses]);
 
   // Fetch terms from backend on mount
   useEffect(() => {

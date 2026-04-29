@@ -21,13 +21,18 @@ interface ScheduleState {
 const ScheduleContext = createContext<ScheduleState | undefined>(undefined);
 
 export function ScheduleProvider({ children }: { children: ReactNode }) {
-  const [selectedTerm, setSelectedTerm] = useState(TERMS[0].id);
+  const [selectedTerm, setSelectedTerm] = useState(TERMS[0]?.id ?? "");
   const [sections, setSections] = useState<Section[]>([]);
   const [courseSelections, setCourseSelections] = useState<CourseSelections>({});
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
 
   const fetchCourses = async () => {
+    if (!selectedTerm) {
+      setSections([]);
+      return;
+    }
+
     setIsLoading(true);
     try {
       const courses = await fetchCoursesFromAPI(selectedTerm);
@@ -40,7 +45,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       console.error("Error fetching courses:", error);
       toast({
         title: "Failed to fetch courses",
-        description: "Backend may be waking up from sleep. Please wait 20-60 seconds and try again.",
+        description: "Please try again.",
         variant: "destructive",
       });
     } finally {
