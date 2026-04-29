@@ -25,10 +25,17 @@ class Command(BaseCommand):
         updated_count = 0
         
         for term_data in terms:
-            term, created = TermConfiguration.objects.update_or_create(
+            term, created = TermConfiguration.objects.get_or_create(
                 term_code=term_data['term_code'],
                 defaults=term_data
             )
+
+            if not created:
+                term.term_name = term_data['term_name']
+                term.schedule_url = term_data['schedule_url']
+                term.start_date = term_data['start_date']
+                term.end_date = term_data['end_date']
+                term.save(update_fields=['term_name', 'schedule_url', 'start_date', 'end_date', 'updated_at'])
             
             if created:
                 created_count += 1

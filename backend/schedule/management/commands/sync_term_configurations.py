@@ -61,10 +61,17 @@ class Command(BaseCommand):
                 "end_date": fields.get("end_date") or None,
             }
 
-            obj, was_created = TermConfiguration.objects.update_or_create(
+            obj, was_created = TermConfiguration.objects.get_or_create(
                 term_code=term_code,
                 defaults=defaults,
             )
+
+            if not was_created:
+                obj.term_name = defaults["term_name"]
+                obj.schedule_url = defaults["schedule_url"]
+                obj.start_date = defaults["start_date"]
+                obj.end_date = defaults["end_date"]
+                obj.save(update_fields=["term_name", "schedule_url", "start_date", "end_date", "updated_at"])
 
             if was_created:
                 created += 1
