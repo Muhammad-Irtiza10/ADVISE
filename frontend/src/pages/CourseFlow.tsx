@@ -29,6 +29,7 @@ interface FlowchartData {
   courses: Course[];
   major?: string;  // e.g., "CS", "CE", "SE"
   academic_year?: string;  // e.g., "2018-2019"
+  total_credits_required?: number;
 }
 
 // Helper function to match courses with OR logic

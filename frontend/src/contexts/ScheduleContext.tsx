@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode } from "react";
+import React, { createContext, useContext, useState, ReactNode, Dispatch, SetStateAction } from "react";
 import { Section, CourseSelections } from "@/types/course";
 import { TERMS, fetchCoursesFromAPI } from "@/services/scheduleService";
 import { useToast } from "@/hooks/use-toast";
@@ -9,7 +9,7 @@ interface ScheduleState {
   sections: Section[];
   setSections: (sections: Section[]) => void;
   courseSelections: CourseSelections;
-  setCourseSelections: (selections: CourseSelections) => void;
+  setCourseSelections: Dispatch<SetStateAction<CourseSelections>>;
   addCourse: (courseCode: string) => void;
   removeCourse: (courseCode: string) => void;
   updatePreference: (courseCode: string, field: "instructor" | "day_pattern", value: string | null) => void;

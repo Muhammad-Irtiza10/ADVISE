@@ -24,7 +24,7 @@ const RegisterModal = ({ open, onOpenChange, onSuccess }: RegisterModalProps) =>
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [userType] = useState<'student'>('student');
+  const [userType] = useState<'student' | 'advisor'>('student');
 
   // Form data
   const [formData, setFormData] = useState({

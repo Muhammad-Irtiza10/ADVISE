@@ -45,6 +45,25 @@ interface DegreeProgressCategory {
   progress: number;
 }
 
+interface TranscriptRow {
+  course_code?: string;
+  course_title?: string;
+  status?: string;
+  term?: string;
+}
+
+interface DashboardTranscriptData {
+  meta?: {
+    name?: string;
+    student_id?: string;
+  };
+  rows?: TranscriptRow[];
+}
+
+interface DashboardProgressData {
+  categories?: DegreeProgressCategory[];
+}
+
 const Dashboard = () => {
   const navigate = useNavigate();
   const userType = localStorage.getItem("user_type") || "student";
@@ -144,14 +163,14 @@ const Dashboard = () => {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (progressResponse.ok) {
-          const progressData = await progressResponse.json();
+          const progressData = (await progressResponse.json()) as DashboardProgressData;
           setDegreeProgress(progressData.categories || []);
         }
 
         if (statsResponse.ok && gpaResponse.ok && jsonResponse.ok) {
           const statsData: TranscriptStats = await statsResponse.json();
           const gpaData: GPAData = await gpaResponse.json();
-          const transcriptData = await jsonResponse.json();
+          const transcriptData = (await jsonResponse.json()) as DashboardTranscriptData;
 
           setStats({
             completed: statsData.completed || 0,
